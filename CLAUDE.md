@@ -3,7 +3,7 @@
 Local-first RAG assistant for college docs plus student marks and grades. Runs on one Windows laptop. Free, open-source tools only. Math check in eval: Claude Code reads the saved LLM answers and the seed data in the session and redoes the math. No API key. The app never calls Claude.
 
 ## Current milestone
-v0.7. Module list and checks: docs/MILESTONES.md.
+v0.9. Module list and checks: docs/MILESTONES.md.
 
 ## Workflow
 - One module per request. Sonnet (effort medium) builds with `/build-module <ID>`.
