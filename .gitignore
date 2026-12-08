@@ -5,7 +5,6 @@ __pycache__/
 .ruff_cache/
 
 chroma_db/
-data/*.db
 output/
 eval/results/
 documents/
@@ -15,9 +14,17 @@ frontend/dist/
 
 .env
 .env.*
+!.env.example
 *.pem
 *.key
-data/*.sqlite*
+*.p12
+*.pfx
+*.crt
+id_rsa*
+credentials*.json
+secrets.*
+*.db
+*.sqlite*
 *.db-journal
 *.log
 .claude/settings.local.json
