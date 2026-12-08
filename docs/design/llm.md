@@ -3,6 +3,7 @@
 ## Ollama client
 - Model from `models.llm`, fallback `models.llm_fallback`. URL and timeout from `ollama`.
 - At startup, check the model is pulled. If not, raise an error that says `ollama pull <name>`.
+- Fallback: used at startup when the primary is not pulled, and at runtime when a chat with the primary fails with an Ollama error (for example out of memory). Switch once and keep the fallback for the session. Connection errors do not switch.
 
 ## Router
 - Output (Pydantic): intents (list), course_code or null, module_no or null, needs_data (bool).

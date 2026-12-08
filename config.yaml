@@ -1,7 +1,7 @@
 # All values below are first guesses. Tune them after testing with real eval data.
 
 models:
-  llm: "qwen2.5:7b-instruct-q4_K_M"   # any Ollama model name
+  llm: "qwen2.5:7b-instruct"   # any Ollama model name
   llm_fallback: "qwen2.5:3b"          # for laptops without a GPU
   embedding: "BAAI/bge-small-en-v1.5" # changing this needs a reindex
   reranker: "BAAI/bge-reranker-base"
@@ -12,6 +12,16 @@ models:
 ollama:
   url: "http://localhost:11434"
   timeout_s: 120
+  options:                # null: use the model's own value (Modelfile, else Ollama default in brackets)
+    temperature: null     # (0.8) higher: more varied wording
+    top_k: null           # (40) sample only from the k likeliest tokens
+    top_p: null           # (0.9) sample only from tokens within this total probability
+    min_p: null           # (0.0) drop tokens below this fraction of the top token's probability
+    repeat_penalty: null  # (1.1) higher: punish repeated tokens more
+    repeat_last_n: null   # (64) tokens looked back for repeat_penalty (0 off, -1 whole context)
+    num_predict: null     # (-1) max tokens in a reply (-1 no limit)
+    num_ctx: null         # (Ollama picks) context window in tokens
+    seed: null            # (random) fixed number: same reply for same prompt
 
 paths:
   documents: "documents/"
@@ -19,7 +29,7 @@ paths:
   sqlite: "data/idp.db"
   courses: "data/courses.json"  # v0.3 course list; moves into SQLite in v0.7
   output: "output/"
-  eval_questions: "eval/questions.json"
+  eval_questions: "eval/questions_regulations_v5.json"
   eval_results: "eval/results/"
 
 extract:
@@ -30,6 +40,14 @@ extract:
   ocr_dpi: 300
   ocr_max_pixels: 4000000 # page image above this: lower dpi to fit (A4 at 300 dpi is 8.7M, uses many GB RAM)
 
+ocr:                      # PaddleOCR settings; values are PaddleOCR's own defaults
+  det_limit_side_len: 64  # image side resized against this before text detection
+  det_limit_type: "min"   # "min": shortest side at least det_limit_side_len; "max": longest side at most
+  det_thresh: 0.3         # pixel score to count as text
+  det_box_thresh: 0.6     # mean box score to keep a text box
+  det_unclip_ratio: 1.5   # higher: bigger boxes around detected text
+  rec_score_thresh: 0.0   # recognised lines below this score are dropped
+
 embed:
   batch_size: 32         # chunks per embedding call
 
@@ -38,12 +56,16 @@ chunk:
   min_tokens: 50
   overlap_tokens: 50
   max_heading_words: 10   # longer markdown heading is body text (table cells extracted as #)
+  short_title_words: 8    # module and plain clause headings are cut to this many words (changes chunk ids: reindex)
 
 retrieve:
   top_k_each: 20          # BM25 and vector each
   rrf_k: 60
   rerank_keep: 5
   rerank_threshold: 0.3   # best score below this: "no info"
+  bm25_k1: 1.5            # rank_bm25 default; higher: repeated terms count more
+  bm25_b: 0.75            # rank_bm25 default; 0: ignore chunk length, 1: full length penalty
+  bm25_epsilon: 0.25      # rank_bm25 default; floor for idf of very common terms
 
 confidence:
   ocr_warn_below: 0.85    # cited chunk below this: show scan warning
@@ -56,3 +78,6 @@ chat:
 
 auth:
   jwt_expiry_min: 120
+
+eval:
+  recall_k: 5             # Recall@k; must not exceed retrieve.rerank_keep

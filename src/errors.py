@@ -32,3 +32,7 @@ class RetrievalError(IdpError):
 
 class EvalError(IdpError):
     pass
+
+
+class LlmError(IdpError):
+    pass

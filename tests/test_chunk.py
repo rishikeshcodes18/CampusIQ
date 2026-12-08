@@ -26,14 +26,16 @@ def settings() -> Settings:
 
 @pytest.fixture(scope="module")
 def small_settings(settings: Settings) -> Settings:
-    small_chunk = ChunkConfig(max_tokens=40, min_tokens=10, overlap_tokens=8, max_heading_words=10)
+    small_chunk = ChunkConfig(
+        max_tokens=40, min_tokens=10, overlap_tokens=8, max_heading_words=10, short_title_words=8
+    )
     return settings.model_copy(update={"chunk": small_chunk})
 
 
 @pytest.fixture(scope="module")
 def no_merge_settings(settings: Settings) -> Settings:
     no_merge_chunk = ChunkConfig(
-        max_tokens=400, min_tokens=1, overlap_tokens=50, max_heading_words=10
+        max_tokens=400, min_tokens=1, overlap_tokens=50, max_heading_words=10, short_title_words=8
     )
     return settings.model_copy(update={"chunk": no_merge_chunk})
 

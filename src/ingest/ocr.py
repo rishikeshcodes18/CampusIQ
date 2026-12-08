@@ -44,6 +44,7 @@ class PaddleLineReader:
     def __init__(self, settings: Settings) -> None:
         os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
         models = settings.models
+        ocr = settings.ocr
         try:
             from paddleocr import PaddleOCR
 
@@ -56,6 +57,12 @@ class PaddleLineReader:
                 use_doc_orientation_classify=False,
                 use_doc_unwarping=False,
                 use_textline_orientation=False,
+                text_det_limit_side_len=ocr.det_limit_side_len,
+                text_det_limit_type=ocr.det_limit_type,
+                text_det_thresh=ocr.det_thresh,
+                text_det_box_thresh=ocr.det_box_thresh,
+                text_det_unclip_ratio=ocr.det_unclip_ratio,
+                text_rec_score_thresh=ocr.rec_score_thresh,
             )
         except Exception as error:
             raise OcrError(

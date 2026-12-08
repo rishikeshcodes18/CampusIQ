@@ -37,7 +37,7 @@ chunk_id, doc_id, doc_type, course_code, module_no, heading_path, page_start, pa
 | M3.8 | BM25 index rebuilt from Chroma at startup | src/index/bm25.py | M3.7 | BM25 doc count equals Chroma count. | done |
 | M3.9 | Retrieval: filter, BM25 + vector, RRF, rerank, threshold | src/retrieve/search.py, fuse.py, rerank.py | M3.8 | A course code query finds its chunk. A paraphrase finds its chunk. An unrelated query gives "no info". | done |
 | M3.10 | CLI: ingest and search | src/cli.py | M3.9 | `ingest documents/` then `search "..."` prints chunks with doc, page, scores, extract_conf. | done |
-| M3.11 | Eval: 20 questions with expected doc and page, Recall@5, MRR | eval/questions.json, eval/run_eval.py | M3.10 | Prints Recall@5 and MRR. Saves results to eval/results/. | built |
+| M3.11 | Eval: 20 questions with expected doc and page, Recall@5, MRR | eval/questions_regulations_v5.json, eval/run_eval.py, src/cli.py | M3.10 | Prints Recall@5 and MRR. Saves results to eval/results/. | done |
 
 Done when: all modules done, re-ingest creates no duplicates, eval numbers recorded.
 Demo: query, top chunks with doc and page, eval numbers.
@@ -48,7 +48,7 @@ Demo: query, top chunks with doc and page, eval numbers.
 
 | ID | Module | Files | Needs | Check | Status |
 |---|---|---|---|---|---|
-| M5.1 | Ollama client: model from config, startup check, fallback model | src/llm/client.py | M3.1 | Missing model prints `ollama pull <name>`. Fallback model used when set. | todo |
+| M5.1 | Ollama client: model from config, startup check, fallback model | src/llm/client.py | M3.1 | Missing model prints `ollama pull <name>`. Fallback model used when set. | done |
 | M5.2 | Answer generator: chunks only, cite chunk_id, code checks ids, today's date, scan warning | src/llm/answer.py, src/llm/prompts.py | M5.1, M3.9 | A cited id that was not supplied is rejected. Low extract_conf adds the warning. | todo |
 | M5.3 | Router: intents rules, syllabus, calendar, pyq, out_of_scope. Pydantic output, one retry | src/llm/router.py | M5.1 | 10 labelled questions route correctly. Broken JSON retries once, then "can't answer". | todo |
 | M5.4 | Fixed replies: out of scope, no info, concept question gives syllabus location only | src/llm/answer.py | M5.2, M5.3 | "What is deadlock" returns module location, no explanation. "Who won IPL" returns out-of-scope text. | todo |

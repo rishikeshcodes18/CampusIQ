@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import get_args
 
+from eval.run_eval import EvalReport, load_questions, run_eval, save_report
 from src.config import Settings, load_settings
 from src.errors import IdpError, IndexStoreError
 from src.index.bm25 import BM25Index
@@ -144,15 +145,19 @@ def format_result(position: int, result: SearchResult) -> str:
     )
 
 
-def run_search(args: argparse.Namespace, settings: Settings) -> int:
+def load_search_services(settings: Settings) -> SearchServices:
     store = ChromaStore(settings, settings.models.embedding)
     check_model_match(store)
-    services = SearchServices(
+    return SearchServices(
         store=store,
-        bm25=BM25Index(store),
+        bm25=BM25Index(store, settings),
         embedder=Embedder(settings),
         reranker=Reranker(settings),
     )
+
+
+def run_search(args: argparse.Namespace, settings: Settings) -> int:
+    services = load_search_services(settings)
     scope = SearchScope(doc_type=args.doc_type, course_code=args.course, module_no=args.module)
     results = search(args.query, scope, settings, services)
     if not results:
@@ -160,6 +165,24 @@ def run_search(args: argparse.Namespace, settings: Settings) -> int:
         return 0
     for position, result in enumerate(results, start=1):
         print(format_result(position, result))
+    return 0
+
+
+def print_eval_report(report: EvalReport, report_path: Path) -> None:
+    for result in report.questions:
+        rank = "miss" if result.hit_rank is None else f"rank {result.hit_rank}"
+        print(f"  {result.id} {rank:7} {result.question}")
+    print(f"Questions: {report.question_count}")
+    print(f"Recall@{report.k}: {report.recall_at_k:.3f}")
+    print(f"MRR: {report.mrr:.3f}")
+    print(f"Saved results to {report_path}")
+
+
+def run_eval_command(settings: Settings) -> int:
+    questions = load_questions(settings.paths.eval_questions)
+    report = run_eval(questions, settings, load_search_services(settings))
+    report_path = save_report(report, settings.paths.eval_results)
+    print_eval_report(report, report_path)
     return 0
 
 
@@ -177,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--doc-type", choices=doc_types)
     search_parser.add_argument("--course")
     search_parser.add_argument("--module", type=int)
+    commands.add_parser("eval", help="Run the retrieval eval: Recall@k and MRR")
     return parser
 
 
@@ -188,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings(args.config)
         if args.command == "ingest":
             return run_ingest(args, settings)
+        if args.command == "eval":
+            return run_eval_command(settings)
         return run_search(args, settings)
     except IdpError as error:
         print(f"ERROR: {error}", file=sys.stderr)

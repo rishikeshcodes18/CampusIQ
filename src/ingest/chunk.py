@@ -210,7 +210,7 @@ def chunk_document(
 ) -> list[ChunkRecord]:
     check_pages_ready(doc_id, pages)
     pages_by_no = {page.page_no: page for page in pages}
-    sections = parse_sections(pages, classification.doc_type, settings.chunk.max_heading_words)
+    sections = parse_sections(pages, classification.doc_type, settings.chunk)
     if classification.doc_type != "pyq":
         sections = merge_small_sections(sections, doc_title, count_tokens, settings)
     part_counts: dict[str, int] = {}

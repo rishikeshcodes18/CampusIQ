@@ -4,6 +4,7 @@ import re
 from pydantic import BaseModel, ConfigDict
 from rank_bm25 import BM25Okapi
 
+from src.config import Settings
 from src.index.store import ChromaStore, MetadataFilter, MetadataValue
 
 logger = logging.getLogger(__name__)
@@ -28,8 +29,11 @@ def matches_filter(metadata: dict[str, MetadataValue], where: MetadataFilter) ->
 
 
 class BM25Index:
-    def __init__(self, store: ChromaStore) -> None:
+    def __init__(self, store: ChromaStore, settings: Settings) -> None:
         self.store = store
+        self.k1 = settings.retrieve.bm25_k1
+        self.b = settings.retrieve.bm25_b
+        self.epsilon = settings.retrieve.bm25_epsilon
         self.chunk_ids: list[str] = []
         self.metadatas: list[dict[str, MetadataValue]] = []
         self.index: BM25Okapi | None = None
@@ -41,7 +45,9 @@ class BM25Index:
         self.metadatas = [dict(metadata or {}) for metadata in records["metadatas"] or []]
         documents = records["documents"] or []
         corpus = [tokenize(document or "") for document in documents]
-        self.index = BM25Okapi(corpus) if corpus else None
+        self.index = (
+            BM25Okapi(corpus, k1=self.k1, b=self.b, epsilon=self.epsilon) if corpus else None
+        )
         logger.info("Built BM25 index with %d chunks", len(self.chunk_ids))
 
     def count(self) -> int:

@@ -1,4 +1,3 @@
-import argparse
 import json
 import logging
 import sys
@@ -7,17 +6,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from src.config import Settings, load_settings
-from src.errors import EvalError, IdpError
-from src.index.bm25 import BM25Index
-from src.index.embed import Embedder
-from src.index.store import ChromaStore
-from src.retrieve.rerank import Reranker
+from src.config import Settings
+from src.errors import EvalError
 from src.retrieve.search import SearchResult, SearchScope, SearchServices, search
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_CONFIG_PATH = Path("config.yaml")
 
 
 class EvalQuestion(BaseModel):
@@ -121,12 +114,21 @@ def evaluate_question(
     )
 
 
+def check_recall_k(settings: Settings) -> None:
+    if settings.retrieve.rerank_keep < settings.eval.recall_k:
+        raise EvalError(
+            f"eval.recall_k is {settings.eval.recall_k} but search keeps only "
+            f"retrieve.rerank_keep = {settings.retrieve.rerank_keep} results."
+        )
+
+
 def run_eval(
     questions: list[EvalQuestion], settings: Settings, services: SearchServices
 ) -> EvalReport:
+    check_recall_k(settings)
     question_results = [evaluate_question(question, settings, services) for question in questions]
     hit_ranks = [result.hit_rank for result in question_results]
-    k = settings.retrieve.rerank_keep
+    k = settings.eval.recall_k
     return EvalReport(
         run_at=datetime.now().isoformat(timespec="seconds"),
         embedding_model=settings.models.embedding,
@@ -147,44 +149,7 @@ def save_report(report: EvalReport, results_dir: Path) -> Path:
     return report_path
 
 
-def load_search_services(settings: Settings) -> SearchServices:
-    store = ChromaStore(settings, settings.models.embedding)
-    if store.model_mismatch_warning:
-        raise EvalError(f"{store.model_mismatch_warning} Run ingest with --reindex.")
-    return SearchServices(
-        store=store,
-        bm25=BM25Index(store),
-        embedder=Embedder(settings),
-        reranker=Reranker(settings),
-    )
-
-
-def print_report(report: EvalReport, report_path: Path) -> None:
-    for result in report.questions:
-        rank = "miss" if result.hit_rank is None else f"rank {result.hit_rank}"
-        print(f"  {result.id} {rank:7} {result.question}")
-    print(f"Questions: {report.question_count}")
-    print(f"Recall@{report.k}: {report.recall_at_k:.3f}")
-    print(f"MRR: {report.mrr:.3f}")
-    print(f"Saved results to {report_path}")
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m eval.run_eval")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    try:
-        settings = load_settings(args.config)
-        questions = load_questions(settings.paths.eval_questions)
-        report = run_eval(questions, settings, load_search_services(settings))
-        report_path = save_report(report, settings.paths.eval_results)
-    except IdpError as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 1
-    print_report(report, report_path)
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    from src.cli import main
+
+    sys.exit(main([*sys.argv[1:], "eval"]))

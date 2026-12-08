@@ -2,12 +2,12 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from src.config import ChunkConfig
 from src.ingest.extract import PageRecord
 from src.ingest.split import is_table_separator_row
 
 HeadingTag = Literal["module", "question"]
 
-SHORT_TITLE_WORDS = 8
 BOUNDARY_ENDINGS = (".", ":", ";", "?", "!", ")", "*")
 MARKDOWN_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 NUMBERED_CLAUSE = re.compile(r"^(\d+(?:\.\d+)*)\s+\S")
@@ -60,8 +60,8 @@ class Section:
         return "\n".join(block.text for block in self.blocks if block.text)
 
 
-def short_title(line: str) -> str:
-    return " ".join(line.strip("*_ ").split()[:SHORT_TITLE_WORDS])
+def short_title(line: str, short_title_words: int) -> str:
+    return " ".join(line.strip("*_ ").split()[:short_title_words])
 
 
 def clause_number(text: str) -> tuple[int, ...] | None:
@@ -72,15 +72,17 @@ def clause_number(text: str) -> tuple[int, ...] | None:
 
 
 def detect_heading(
-    line: str, doc_type: str | None, after_boundary: bool, max_heading_words: int
+    line: str, doc_type: str | None, after_boundary: bool, chunk_config: ChunkConfig
 ) -> Heading | None:
     markdown_match = MARKDOWN_HEADING.match(line)
-    if markdown_match and len(markdown_match.group(2).split()) <= max_heading_words:
+    if markdown_match and len(markdown_match.group(2).split()) <= chunk_config.max_heading_words:
         title = markdown_match.group(2).strip("*_ ")
         tag = "module" if doc_type == "syllabus" and MODULE_LINE.match(title) else None
         return Heading(title, False, len(markdown_match.group(1)), clause_number(title), tag)
     if doc_type == "syllabus" and MODULE_LINE.match(line):
-        return Heading(short_title(line), True, None, None, "module")
+        return Heading(
+            short_title(line, chunk_config.short_title_words), True, None, None, "module"
+        )
     question_match = QUESTION_LINE.match(line)
     if doc_type == "pyq" and question_match:
         return Heading(f"Q{question_match.group(1)}", True, None, None, "question")
@@ -90,7 +92,7 @@ def detect_heading(
         return Heading(line.strip("*_ "), False, None, number, None)
     number = clause_number(line)
     if number is not None and after_boundary and PLAIN_CLAUSE_TITLE.match(line):
-        return Heading(short_title(line), True, None, number, None)
+        return Heading(short_title(line, chunk_config.short_title_words), True, None, number, None)
     return None
 
 
@@ -229,7 +231,7 @@ def keep_empty_leaf_headings(sections: list[Section]) -> None:
 
 
 def parse_sections(
-    pages: list[PageRecord], doc_type: str | None, max_heading_words: int
+    pages: list[PageRecord], doc_type: str | None, chunk_config: ChunkConfig
 ) -> list[Section]:
     sections = [Section(titles=[], module_no=None)]
     stack: list[HeadingEntry] = []
@@ -240,7 +242,7 @@ def parse_sections(
             stripped = line.strip()
             heading = None
             if not stripped.startswith("|"):
-                heading = detect_heading(stripped, doc_type, after_boundary, max_heading_words)
+                heading = detect_heading(stripped, doc_type, after_boundary, chunk_config)
             after_boundary = heading is not None or is_boundary_line(stripped)
             if heading is None and extend_wrapped_title(sections[-1], stack, stripped):
                 continue

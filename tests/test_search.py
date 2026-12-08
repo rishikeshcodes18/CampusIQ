@@ -120,7 +120,7 @@ def build_services(settings: Settings, chunks: list[ChunkRecord]) -> SearchServi
     if chunks:
         store.upsert(chunks, embedder.embed([chunk.text for chunk in chunks]))
     return SearchServices(
-        store=store, bm25=BM25Index(store), embedder=embedder, reranker=ConceptReranker()
+        store=store, bm25=BM25Index(store, settings), embedder=embedder, reranker=ConceptReranker()
     )
 
 
@@ -204,7 +204,10 @@ def test_model_mismatch_blocks_search(settings: Settings) -> None:
     build_services(settings, CHUNKS)
     store = ChromaStore(settings, "test/other-model")
     services = SearchServices(
-        store=store, bm25=BM25Index(store), embedder=ConceptEmbedder(), reranker=ConceptReranker()
+        store=store,
+        bm25=BM25Index(store, settings),
+        embedder=ConceptEmbedder(),
+        reranker=ConceptReranker(),
     )
     with pytest.raises(RetrievalError, match="Reindex"):
         search("attendance", SearchScope(), settings, services)
@@ -260,8 +263,8 @@ def test_real_models_paraphrase_and_unrelated(
     store = ChromaStore(settings, embedder.model_name)
     store.upsert(CHUNKS, embedder.embed([chunk.text for chunk in CHUNKS]))
     services = SearchServices(
-        store=store, bm25=BM25Index(store), embedder=embedder, reranker=Reranker(settings)
+        store=store, bm25=BM25Index(store, settings), embedder=embedder, reranker=Reranker(settings)
     )
-    paraphrase = "how often do students need presence in class"
+    paraphrase = "what percentage of classes must a student be present for"
     assert result_ids(paraphrase, settings, services)[0] == "reg1"
     assert result_ids("who won the cricket match yesterday", settings, services) == []

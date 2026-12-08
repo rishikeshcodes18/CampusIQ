@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import (
@@ -22,8 +22,8 @@ class StrictModel(BaseModel):
 
 
 class ModelsConfig(StrictModel):
-    llm: str
-    llm_fallback: str
+    llm: str = Field(min_length=1)
+    llm_fallback: str | None = Field(default=None, min_length=1)
     embedding: str
     reranker: str
     ocr_lang: str
@@ -31,9 +31,31 @@ class ModelsConfig(StrictModel):
     ocr_rec: str
 
 
+class OllamaOptions(StrictModel):
+    temperature: Annotated[float, Field(ge=0.0)] | None = None
+    top_k: PositiveInt | None = None
+    top_p: Ratio | None = None
+    min_p: Ratio | None = None
+    repeat_penalty: Annotated[float, Field(gt=0.0)] | None = None
+    repeat_last_n: Annotated[int, Field(ge=-1)] | None = None
+    num_predict: Annotated[int, Field(ge=-1)] | None = None
+    num_ctx: PositiveInt | None = None
+    seed: int | None = None
+
+
 class OllamaConfig(StrictModel):
     url: str
     timeout_s: PositiveInt
+    options: OllamaOptions
+
+
+class OcrConfig(StrictModel):
+    det_limit_side_len: PositiveInt
+    det_limit_type: Literal["min", "max"]
+    det_thresh: Ratio
+    det_box_thresh: Ratio
+    det_unclip_ratio: Annotated[float, Field(gt=0.0)]
+    rec_score_thresh: Ratio
 
 
 class PathsConfig(StrictModel):
@@ -64,6 +86,7 @@ class ChunkConfig(StrictModel):
     min_tokens: PositiveInt
     overlap_tokens: Annotated[int, Field(ge=0)]
     max_heading_words: PositiveInt
+    short_title_words: PositiveInt
 
     @model_validator(mode="after")
     def check_sizes_fit_max_tokens(self) -> "ChunkConfig":
@@ -79,6 +102,9 @@ class RetrieveConfig(StrictModel):
     rrf_k: PositiveInt
     rerank_keep: PositiveInt
     rerank_threshold: float
+    bm25_k1: Annotated[float, Field(ge=0.0)]
+    bm25_b: Ratio
+    bm25_epsilon: Annotated[float, Field(ge=0.0)]
 
 
 class ConfidenceConfig(StrictModel):
@@ -96,17 +122,23 @@ class AuthConfig(StrictModel):
     jwt_expiry_min: PositiveInt
 
 
+class EvalConfig(StrictModel):
+    recall_k: PositiveInt
+
+
 class Settings(StrictModel):
     models: ModelsConfig
     ollama: OllamaConfig
     paths: PathsConfig
     extract: ExtractConfig
+    ocr: OcrConfig
     embed: EmbedConfig
     chunk: ChunkConfig
     retrieve: RetrieveConfig
     confidence: ConfidenceConfig
     chat: ChatConfig
     auth: AuthConfig
+    eval: EvalConfig
 
 
 def describe_validation_error(error: ValidationError) -> str:

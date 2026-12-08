@@ -182,6 +182,20 @@ def test_model_source_check_is_disabled_unless_set(
     assert os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] == "True"
 
 
+def test_detection_settings_come_from_config(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    install_fake_paddleocr(monkeypatch, AcceptingPaddleEngine)
+    engine_options = PaddleLineReader(settings).engine.engine_options
+    ocr = settings.ocr
+    assert engine_options["text_det_limit_side_len"] == ocr.det_limit_side_len
+    assert engine_options["text_det_limit_type"] == ocr.det_limit_type
+    assert engine_options["text_det_thresh"] == ocr.det_thresh
+    assert engine_options["text_det_box_thresh"] == ocr.det_box_thresh
+    assert engine_options["text_det_unclip_ratio"] == ocr.det_unclip_ratio
+    assert engine_options["text_rec_score_thresh"] == ocr.rec_score_thresh
+
+
 def test_conf_is_weighted_by_char_count() -> None:
     result = score_ocr_lines([OcrLine(text="abcdefgh", score=1.0), OcrLine(text="ab", score=0.5)])
     assert result.extract_conf == pytest.approx((8 * 1.0 + 2 * 0.5) / 10)

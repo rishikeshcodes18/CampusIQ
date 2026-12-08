@@ -3,7 +3,7 @@
 Local-first RAG assistant for college docs plus student marks and grades. Runs on one Windows laptop. Free, open-source tools only.
 
 ## Current milestone
-v0.3. Module list and checks: docs/MILESTONES.md.
+v0.5. Module list and checks: docs/MILESTONES.md.
 
 ## Workflow
 - One module per request. Sonnet (effort medium) builds with `/build-module <ID>`.

@@ -7,7 +7,7 @@ import yaml
 
 from eval import run_eval
 from src import cli
-from src.config import Settings
+from src.config import Settings, load_settings
 from src.errors import EvalError
 from src.index.bm25 import tokenize
 from src.retrieve.search import SearchResult
@@ -78,9 +78,8 @@ class OverlapReranker:
 
 @pytest.fixture(autouse=True)
 def fake_models(monkeypatch: pytest.MonkeyPatch) -> None:
-    for module in (cli, run_eval):
-        monkeypatch.setattr(module, "Embedder", HashingEmbedder)
-        monkeypatch.setattr(module, "Reranker", OverlapReranker)
+    monkeypatch.setattr(cli, "Embedder", HashingEmbedder)
+    monkeypatch.setattr(cli, "Reranker", OverlapReranker)
     monkeypatch.setattr(cli, "load_token_counter", lambda settings: lambda text: len(text.split()))
 
 
@@ -94,7 +93,7 @@ def write_pdf(pdf_path: Path, pages: list[list[str]]) -> None:
     document.close()
 
 
-def write_config(tmp_path: Path, questions: list[dict[str, object]]) -> Path:
+def write_config(tmp_path: Path, questions: list[dict[str, object]], rerank_keep: int = 5) -> Path:
     raw = yaml.safe_load((PROJECT_ROOT / "config.yaml").read_text(encoding="utf-8"))
     raw["models"]["embedding"] = "test/model-a"
     raw["paths"]["chroma"] = str(tmp_path / "chroma")
@@ -102,6 +101,7 @@ def write_config(tmp_path: Path, questions: list[dict[str, object]]) -> Path:
     raw["paths"]["eval_questions"] = str(tmp_path / "questions.json")
     raw["paths"]["eval_results"] = str(tmp_path / "results")
     raw["chunk"]["min_tokens"] = 1
+    raw["retrieve"]["rerank_keep"] = rerank_keep
     (tmp_path / "questions.json").write_text(json.dumps(questions), encoding="utf-8")
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")
@@ -150,7 +150,7 @@ def test_eval_prints_recall_and_mrr_and_saves_results(
     assert cli.main(["--config", str(config_path), "ingest", str(documents)]) == 0
     capsys.readouterr()
 
-    assert run_eval.main(["--config", str(config_path)]) == 0
+    assert cli.main(["--config", str(config_path), "eval"]) == 0
     output = capsys.readouterr().out
     assert "Recall@5: 0.750" in output
     assert "MRR: 0.562" in output
@@ -169,13 +169,38 @@ def test_bad_questions_file_fails_cleanly(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config_path = write_config(tmp_path, [{"id": "q1", "question": "x"}])
-    assert run_eval.main(["--config", str(config_path)]) == 1
+    assert cli.main(["--config", str(config_path), "eval"]) == 1
     assert "Invalid eval questions" in capsys.readouterr().err
     with pytest.raises(EvalError):
         run_eval.load_questions(tmp_path / "missing.json")
 
 
+def test_recall_k_above_rerank_keep_fails_cleanly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_path = write_config(tmp_path, QUESTIONS, rerank_keep=3)
+    assert cli.main(["--config", str(config_path), "eval"]) == 1
+    assert "eval.recall_k is 5" in capsys.readouterr().err
+
+
+def load_project_settings() -> Settings:
+    return load_settings(PROJECT_ROOT / "config.yaml")
+
+
 def test_project_questions_file_has_twenty_valid_questions() -> None:
-    questions = run_eval.load_questions(PROJECT_ROOT / "eval" / "questions.json")
+    settings = load_project_settings()
+    questions = run_eval.load_questions(PROJECT_ROOT / settings.paths.eval_questions)
     assert len(questions) == 20
     assert len({question.id for question in questions}) == 20
+    assert settings.eval.recall_k <= settings.retrieve.rerank_keep
+
+
+def test_project_questions_point_at_existing_documents() -> None:
+    settings = load_project_settings()
+    documents = PROJECT_ROOT / settings.paths.documents
+    if not documents.is_dir():
+        pytest.skip(f"No documents folder at {documents}")
+    doc_ids = {pdf.stem for pdf in documents.iterdir() if pdf.suffix.lower() == ".pdf"}
+    questions = run_eval.load_questions(PROJECT_ROOT / settings.paths.eval_questions)
+    missing = {question.expected_doc for question in questions} - doc_ids
+    assert not missing, f"Eval questions name documents not in {documents}: {missing}"
