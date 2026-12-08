@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.venv/**)",
+      "Read(./frontend/node_modules/**)",
+      "Read(./chroma_db/**)"
+    ]
+  }
+}

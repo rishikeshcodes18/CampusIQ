@@ -1,0 +1,58 @@
+# All values below are first guesses. Tune them after testing with real eval data.
+
+models:
+  llm: "qwen2.5:7b-instruct-q4_K_M"   # any Ollama model name
+  llm_fallback: "qwen2.5:3b"          # for laptops without a GPU
+  embedding: "BAAI/bge-small-en-v1.5" # changing this needs a reindex
+  reranker: "BAAI/bge-reranker-base"
+  ocr_lang: "en"
+  ocr_det: "PP-OCRv5_mobile_det"      # server_det is ~20x slower on CPU
+  ocr_rec: "en_PP-OCRv5_mobile_rec"
+
+ollama:
+  url: "http://localhost:11434"
+  timeout_s: 120
+
+paths:
+  documents: "documents/"
+  chroma: "chroma_db/"
+  sqlite: "data/idp.db"
+  courses: "data/courses.json"  # v0.3 course list; moves into SQLite in v0.7
+  output: "output/"
+  eval_questions: "eval/questions.json"
+  eval_results: "eval/results/"
+
+extract:
+  min_text_chars: 50      # fewer chars on a page: run OCR
+  max_image_ratio: 0.5    # images cover more of the page and text is short: run OCR
+  image_page_min_text_chars: 200  # image-heavy page with this much text keeps it (letterhead, watermark)
+  junk_char_ratio: 0.10   # more junk chars: treat text as broken, run OCR
+  ocr_dpi: 300
+  ocr_max_pixels: 4000000 # page image above this: lower dpi to fit (A4 at 300 dpi is 8.7M, uses many GB RAM)
+
+embed:
+  batch_size: 32         # chunks per embedding call
+
+chunk:
+  max_tokens: 400
+  min_tokens: 50
+  overlap_tokens: 50
+  max_heading_words: 10   # longer markdown heading is body text (table cells extracted as #)
+
+retrieve:
+  top_k_each: 20          # BM25 and vector each
+  rrf_k: 60
+  rerank_keep: 5
+  rerank_threshold: 0.3   # best score below this: "no info"
+
+confidence:
+  ocr_warn_below: 0.85    # cited chunk below this: show scan warning
+  digit_conf_min: 0.9     # rule from a line with digits below this: no auto-approve
+  classifier_min: 0.8     # below this: admin confirms doc_type
+  alias_fuzzy_min: 90     # rapidfuzz score for course alias match
+
+chat:
+  history_turns: 3
+
+auth:
+  jwt_expiry_min: 120

@@ -1,0 +1,50 @@
+[
+  {
+    "code": "BCSE303L",
+    "name": "Operating Systems",
+    "aliases": ["OS", "operating system"],
+    "credits": 3,
+    "grading_type": "relative",
+    "course_type": "theory"
+  },
+  {
+    "code": "BCSE303P",
+    "name": "Operating Systems Lab",
+    "aliases": ["OS lab", "operating system lab"],
+    "credits": 1,
+    "grading_type": "absolute",
+    "course_type": "lab"
+  },
+  {
+    "code": "BCSE302L",
+    "name": "Database Systems",
+    "aliases": ["DBMS", "DBS", "database management systems"],
+    "credits": 3,
+    "grading_type": "relative",
+    "course_type": "theory"
+  },
+  {
+    "code": "BCSE202L",
+    "name": "Data Structures and Algorithms",
+    "aliases": ["DSA", "data structures"],
+    "credits": 3,
+    "grading_type": "relative",
+    "course_type": "theory"
+  },
+  {
+    "code": "BCSE308L",
+    "name": "Computer Networks",
+    "aliases": ["CN", "networks"],
+    "credits": 3,
+    "grading_type": "relative",
+    "course_type": "theory"
+  },
+  {
+    "code": "BCSE497J",
+    "name": "Project I",
+    "aliases": ["project 1", "mini project"],
+    "credits": 3,
+    "grading_type": "absolute",
+    "course_type": "project"
+  }
+]

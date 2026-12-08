@@ -1,0 +1,22 @@
+[
+  {"id": "q01", "question": "What is the minimum attendance required to write the FAT?", "expected_doc": "academic_regulations_2024", "expected_page": 2},
+  {"id": "q02", "question": "Can medical leave be condoned for attendance shortage?", "expected_doc": "academic_regulations_2024", "expected_page": 2},
+  {"id": "q03", "question": "How many credits can a student register for in a semester?", "expected_doc": "academic_regulations_2024", "expected_page": 1},
+  {"id": "q04", "question": "How are CAT marks converted and what is the FAT weightage?", "expected_doc": "academic_regulations_2024", "expected_page": 3},
+  {"id": "q05", "question": "I missed CAT 1 because I was sick. Can I take a re-test?", "expected_doc": "academic_regulations_2024", "expected_page": 3},
+  {"id": "q06", "question": "Which courses use relative grading?", "expected_doc": "academic_regulations_2024", "expected_page": 4},
+  {"id": "q07", "question": "What happens if a student is caught cheating in an exam?", "expected_doc": "academic_regulations_2024", "expected_page": 4},
+  {"id": "q08", "question": "What does grade N mean?", "expected_doc": "academic_regulations_2024", "expected_page": 4},
+  {"id": "q09", "question": "What are the course outcomes of BCSE303L?", "expected_doc": "BCSE303L_operating_systems", "expected_page": 1},
+  {"id": "q10", "question": "Which module of operating systems covers deadlocks?", "expected_doc": "BCSE303L_operating_systems", "expected_page": 2},
+  {"id": "q11", "question": "Is round robin scheduling in the OS syllabus?", "expected_doc": "BCSE303L_operating_systems", "expected_page": 2},
+  {"id": "q12", "question": "Which topics are in the memory management module of OS?", "expected_doc": "BCSE303L_operating_systems", "expected_page": 3},
+  {"id": "q13", "question": "What is the text book for operating systems?", "expected_doc": "BCSE303L_operating_systems", "expected_page": 3},
+  {"id": "q14", "question": "When do classes start in the winter semester?", "expected_doc": "academic_calendar_winter_2024_25", "expected_page": 1},
+  {"id": "q15", "question": "When is the last working day of teaching this semester?", "expected_doc": "academic_calendar_winter_2024_25", "expected_page": 2},
+  {"id": "q16", "question": "Why was CAT 2 postponed and what are the new dates?", "expected_doc": "circular_cat2_rescheduled", "expected_page": 1},
+  {"id": "q17", "question": "What is the late fee if I pay tuition after the due date?", "expected_doc": "circular_fee_payment", "expected_page": 1},
+  {"id": "q18", "question": "Show the BCSE302L FAT question on second highest salary", "expected_doc": "fat_nov_2023_BCSE302L_database_systems", "expected_page": 1},
+  {"id": "q19", "question": "Was two phase locking asked in the DBMS final exam?", "expected_doc": "fat_nov_2023_BCSE302L_database_systems", "expected_page": 2},
+  {"id": "q20", "question": "Previous year question on ARIES recovery", "expected_doc": "fat_nov_2023_BCSE302L_database_systems", "expected_page": 2}
+]

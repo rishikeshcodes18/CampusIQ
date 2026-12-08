@@ -1,0 +1,22 @@
+[
+  {"id": "r01", "question": "how is the calculation of grade point average done", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 20},
+  {"id": "r02", "question": "What is the maximum and minimum number of credits I can register in a regular semester?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 11},
+  {"id": "r03", "question": "What is the minimum attendance needed to be allowed to write CAT-I?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 14},
+  {"id": "r04", "question": "Are students with CGPA above 9 exempt from attendance rules?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 14},
+  {"id": "r05", "question": "How many marks is each CAT conducted for and what scale is it converted to?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 14},
+  {"id": "r06", "question": "What is the minimum mark in the theory FAT to pass a course?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 16},
+  {"id": "r07", "question": "How many grade points does an A grade carry?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 16},
+  {"id": "r08", "question": "What is the difference between N2 and N3 grades?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 17},
+  {"id": "r09", "question": "When is absolute grading used instead of relative grading for a theory course?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 18},
+  {"id": "r10", "question": "What marks range gives a B grade under absolute grading?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 18},
+  {"id": "r11", "question": "What happens if I get less than 50 percent in the lab component of an embedded course?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 19},
+  {"id": "r12", "question": "How does re-evaluation of the FAT answer script work?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 19},
+  {"id": "r13", "question": "I was hospitalised during the FAT. Can I apply for a Re-FAT?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 20},
+  {"id": "r14", "question": "What is the highest grade I can get in a make-up examination?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 21},
+  {"id": "r15", "question": "How are merit ranks decided when two students have the same CGPA?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 21},
+  {"id": "r16", "question": "What CGPA do I need to register for an audit course?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 22},
+  {"id": "r17", "question": "Until when can I withdraw from a course and what grade is shown?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 13},
+  {"id": "r18", "question": "How many days do I get to add or drop a course?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 12},
+  {"id": "r19", "question": "What do the letters and digits in a course code like BAPHY100 mean?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 5},
+  {"id": "r20", "question": "How many credits are needed to earn a Minor and what CGPA is required in it?", "expected_doc": "Academic_Regulations_5.0_1", "expected_page": 23}
+]
