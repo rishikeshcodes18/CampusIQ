@@ -5,13 +5,26 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict
 
 from src.config import Settings
+from src.data.db import Database
+from src.data.tools import Caller, DataTarget, target_student
 from src.errors import LlmError
 from src.ingest.classify import DocType
 from src.ingest.courses import Course
-from src.llm.answer import AnswerResult, ChatClient, fixed_reply, fixed_route_reply, generate_answer
-from src.llm.prompts import NO_INFO
+from src.llm.answer import (
+    AnswerResult,
+    ChatClient,
+    DataResult,
+    data_only_reply,
+    fixed_reply,
+    fixed_route_reply,
+    generate_answer,
+    run_data_tools,
+)
+from src.llm.class_answer import class_marks_answer, is_class_route
+from src.llm.pass_answer import calc_answer, needs_rules
+from src.llm.prompts import ASK_WHICH_COURSE, NO_INFO
 from src.llm.rewrite import Turn, rewrite_question
-from src.llm.router import DATA_INTENTS, Intent, Route, route_question
+from src.llm.router import DATA_INTENTS, Intent, Route, data_tools, route_question
 from src.retrieve.search import SearchResult, SearchScope, SearchServices, search
 
 logger = logging.getLogger(__name__)
@@ -22,6 +35,7 @@ DOC_TYPES_BY_INTENT: dict[Intent, list[DocType]] = {
     "calendar": ["calendar", "circular"],
     "pyq": ["pyq"],
 }
+RULE_DOC_TYPES: list[DocType] = sorted(DOC_TYPES_BY_INTENT["rules"])
 COURSE_SCOPED_INTENTS: set[Intent] = {"syllabus", "pyq"}
 TOPIC_INTENTS: set[Intent] = {"syllabus", "pyq"}
 
@@ -31,6 +45,7 @@ class AskServices:
     search: SearchServices
     client: ChatClient
     courses: list[Course]
+    database: Database | None = None
 
 
 class AskReply(BaseModel):
@@ -79,28 +94,125 @@ def cited_sources(answer: AnswerResult, chunks: list[SearchResult]) -> list[Sear
     return [chunk_by_id[chunk_id] for chunk_id in answer.cited_chunk_ids]
 
 
+def rule_searches(
+    full_question: str, course_code: str, settings: Settings
+) -> list[tuple[str, SearchScope]]:
+    rule_scope = SearchScope(doc_type=RULE_DOC_TYPES)
+    syllabus_scope = SearchScope(doc_type="syllabus", course_code=course_code)
+    rule_queries = [full_question, *settings.retrieve.rule_queries]
+    syllabus_queries = [full_question, settings.retrieve.rule_syllabus_query]
+    return [
+        *((query, rule_scope) for query in rule_queries),
+        *((query, syllabus_scope) for query in syllabus_queries),
+    ]
+
+
+def search_rule_chunks(
+    full_question: str, course_code: str, settings: Settings, services: AskServices
+) -> list[SearchResult]:
+    found: dict[str, SearchResult] = {}
+    keep = settings.retrieve.rule_keep_per_query
+    for query, scope in rule_searches(full_question, course_code, settings):
+        logger.info(
+            "Searching rules for %r with scope %s", query, scope.model_dump(exclude_none=True)
+        )
+        for chunk in search(query, scope, settings, services.search)[:keep]:
+            found.setdefault(chunk.chunk_id, chunk)
+    return list(found.values())
+
+
+def search_route_chunks(
+    full_question: str, route: Route, settings: Settings, services: AskServices
+) -> list[SearchResult]:
+    if not document_intents(route):
+        return []
+    scope = search_scope(route)
+    query = search_query(full_question, route)
+    logger.info("Searching %r with scope %s", query, scope.model_dump(exclude_none=True))
+    return search(query, scope, settings, services.search)
+
+
+def calc_chunks(
+    full_question: str, route: Route, course_code: str, settings: Settings, services: AskServices
+) -> list[SearchResult]:
+    rule_chunks = search_rule_chunks(full_question, course_code, settings, services)
+    other_intents = [intent for intent in route.intents if intent != "rules"]
+    other_route = route.model_copy(update={"intents": other_intents})
+    route_chunks = search_route_chunks(full_question, other_route, settings, services)
+    merged = {chunk.chunk_id: chunk for chunk in [*rule_chunks, *route_chunks]}
+    return list(merged.values())
+
+
+def data_target(route: Route) -> DataTarget:
+    return DataTarget(student_id=route.student_id, other_student=route.other_student)
+
+
+def access_refusal(
+    route: Route, caller: Caller | None, database: Database | None
+) -> AnswerResult | None:
+    if not route.needs_data or caller is None or database is None:
+        return None
+    resolved = target_student(database, caller, data_target(route))
+    if resolved.reply is None:
+        return None
+    return fixed_reply(resolved.reply)
+
+
+def student_data(
+    route: Route, caller: Caller | None, database: Database | None
+) -> list[DataResult]:
+    if caller is None or database is None or route.course_code is None:
+        return []
+    tools = data_tools(route)
+    return run_data_tools(tools, database, caller, route.course_code, data_target(route))
+
+
+def early_reply(route: Route, data: list[DataResult]) -> AnswerResult | None:
+    blocked = next((result.reply for result in data if result.blocked), None)
+    if blocked is not None:
+        return fixed_reply(blocked)
+    if route.needs_data and route.course_code is None:
+        logger.info("Data intents %s with no course: asking which course", route.intents)
+        return fixed_reply(ASK_WHICH_COURSE)
+    if not document_intents(route) and not data:
+        logger.info("Only data intents %s with no caller: no data", route.intents)
+        return fixed_reply(NO_INFO)
+    only_rules = set(document_intents(route)) <= {"rules"}
+    if only_rules and data and all(result.reply for result in data):
+        logger.info("Rules or data question with fixed data replies only: skipping search")
+        return data_only_reply(data)
+    return None
+
+
 def answer_question(
     question: str,
     turns: list[Turn],
     today: date,
     services: AskServices,
     settings: Settings,
+    caller: Caller | None = None,
 ) -> AskReply:
     full_question = rewrite_question(question, turns, services.client)
     route = route_question(full_question, services.client, services.courses, settings)
     fixed = fixed_route_reply(route)
-    if fixed is None and not document_intents(route):
-        logger.info("Only data intents %s: no data tools before v0.7", route.intents)
-        fixed = fixed_reply(NO_INFO)
+    if fixed is None and is_class_route(route):
+        answer = class_marks_answer(
+            full_question, route, today, services.client, caller, services.database
+        )
+        return AskReply(question=full_question, route=route, answer=answer, sources=[])
+    fixed = fixed or access_refusal(route, caller, services.database)
+    data = [] if fixed is not None else student_data(route, caller, services.database)
+    fixed = fixed or early_reply(route, data)
     if fixed is not None:
         return AskReply(question=full_question, route=route, answer=fixed, sources=[])
-    scope = search_scope(route)
-    query = search_query(full_question, route)
-    logger.info("Searching %r with scope %s", query, scope.model_dump(exclude_none=True))
-    chunks = search(query, scope, settings, services.search)
-    answer = generate_answer(
-        full_question, chunks, today, services.client, settings, concept_allowed(route)
-    )
+    if needs_rules(data) and route.course_code is not None:
+        chunks = calc_chunks(full_question, route, route.course_code, settings, services)
+        answer = calc_answer(full_question, chunks, today, services.client, settings, data)
+    else:
+        chunks = search_route_chunks(full_question, route, settings, services)
+        answer = generate_answer(
+            full_question, chunks, today, services.client, settings, concept_allowed(route), data
+        )
     return AskReply(
         question=full_question,
         route=route,

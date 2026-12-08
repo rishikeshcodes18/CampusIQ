@@ -52,6 +52,7 @@ class SearchResult(BaseModel):
     doc_type: DocType | None = None
     course_code: str | None = None
     module_no: int | None = None
+    ingested_at: str | None = None
     bm25_rank: int | None
     vector_rank: int | None
     rrf_score: float
@@ -109,6 +110,7 @@ def build_result(
         doc_type=metadata.get("doc_type"),
         course_code=metadata.get("course_code"),
         module_no=metadata.get("module_no"),
+        ingested_at=metadata.get("ingested_at"),
         bm25_rank=candidate.bm25_rank,
         vector_rank=candidate.vector_rank,
         rrf_score=candidate.rrf_score,

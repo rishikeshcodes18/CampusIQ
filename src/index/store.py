@@ -91,9 +91,15 @@ class ChromaStore:
         if chunks:
             logger.info("Upserted %d chunks into %s", len(chunks), COLLECTION_NAME)
 
-    def delete_doc(self, doc_id: str) -> None:
-        self.collection.delete(where={"doc_id": doc_id})
-        logger.info("Deleted chunks of doc %s from %s", doc_id, COLLECTION_NAME)
+    def delete_doc(self, doc_id: str) -> int:
+        chunk_ids = self.collection.get(where={"doc_id": doc_id}, include=[])["ids"]
+        if chunk_ids:
+            self.collection.delete(ids=chunk_ids)
+        logger.info("Deleted %d chunks of doc %s from %s", len(chunk_ids), doc_id, COLLECTION_NAME)
+        return len(chunk_ids)
+
+    def has_doc(self, doc_id: str) -> bool:
+        return bool(self.collection.get(where={"doc_id": doc_id}, include=[], limit=1)["ids"])
 
     def replace_doc(
         self, doc_id: str, chunks: list[ChunkRecord], embeddings: list[list[float]]

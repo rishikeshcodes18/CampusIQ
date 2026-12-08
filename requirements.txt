@@ -24,7 +24,6 @@ httpx==0.29.0
 passlib[bcrypt]==1.9.6
 bcrypt==4.0.1
 PyJWT==2.15.1
-Faker==40.69.0
 
 pytest==9.2.0
 ruff==0.17.6

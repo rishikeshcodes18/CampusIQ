@@ -67,6 +67,7 @@ class PathsConfig(StrictModel):
     eval_questions: ConfigPath
     eval_router_questions: ConfigPath
     eval_guard_questions: ConfigPath
+    eval_data_questions: ConfigPath
     eval_results: ConfigPath
 
 
@@ -107,21 +108,27 @@ class RetrieveConfig(StrictModel):
     bm25_k1: Annotated[float, Field(ge=0.0)]
     bm25_b: Ratio
     bm25_epsilon: Annotated[float, Field(ge=0.0)]
+    rule_keep_per_query: PositiveInt
+    rule_queries: list[Annotated[str, Field(min_length=1)]]
+    rule_syllabus_query: Annotated[str, Field(min_length=1)]
 
 
 class ConfidenceConfig(StrictModel):
     ocr_warn_below: Ratio
-    digit_conf_min: Ratio
     classifier_min: Ratio
     alias_fuzzy_min: Annotated[float, Field(ge=0, le=100)]
 
 
 class ChatConfig(StrictModel):
     history_turns: Annotated[int, Field(ge=0)]
+    step_tolerance: Annotated[float, Field(ge=0.0)]
 
 
 class AuthConfig(StrictModel):
     jwt_expiry_min: PositiveInt
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"]
+    jwt_secret_env: str = Field(min_length=1)
+    jwt_secret_min_bytes: PositiveInt
 
 
 class EvalConfig(StrictModel):

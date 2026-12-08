@@ -36,3 +36,19 @@ class EvalError(IdpError):
 
 class LlmError(IdpError):
     pass
+
+
+class DatabaseError(IdpError):
+    pass
+
+
+class SeedError(IdpError):
+    pass
+
+
+class AccessDeniedError(IdpError):
+    pass
+
+
+class AuthError(IdpError):
+    pass

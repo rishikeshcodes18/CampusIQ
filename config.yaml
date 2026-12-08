@@ -13,14 +13,14 @@ ollama:
   url: "http://localhost:11434"
   timeout_s: 120
   options:                # null: use the model's own value (Modelfile, else Ollama default in brackets)
-    temperature: null     # (0.8) higher: more varied wording
+    temperature: 0.0      # (0.8) higher: more varied wording; 0: same reply each run
     top_k: null           # (40) sample only from the k likeliest tokens
     top_p: null           # (0.9) sample only from tokens within this total probability
     min_p: null           # (0.0) drop tokens below this fraction of the top token's probability
     repeat_penalty: null  # (1.1) higher: punish repeated tokens more
     repeat_last_n: null   # (64) tokens looked back for repeat_penalty (0 off, -1 whole context)
     num_predict: null     # (-1) max tokens in a reply (-1 no limit)
-    num_ctx: null         # (Ollama picks) context window in tokens
+    num_ctx: 8192         # (Ollama picks, 4096 seen) context window in tokens; rule chunks and class rows need room
     seed: null            # (random) fixed number: same reply for same prompt
 
 paths:
@@ -32,6 +32,7 @@ paths:
   eval_questions: "eval/questions_regulations_v5.json"
   eval_router_questions: "eval/questions_router.json"  # labelled intents, course, module
   eval_guard_questions: "eval/questions_guard.json"    # out-of-scope and "what is X"
+  eval_data_questions: "eval/questions_data.json"      # pass, grade, class average, refusals
   eval_results: "eval/results/"
 
 extract:
@@ -68,18 +69,27 @@ retrieve:
   bm25_k1: 1.5            # rank_bm25 default; higher: repeated terms count more
   bm25_b: 0.75            # rank_bm25 default; 0: ignore chunk length, 1: full length penalty
   bm25_epsilon: 0.25      # rank_bm25 default; floor for idf of very common terms
+  rule_keep_per_query: 3  # pass and grade questions: chunks kept from each rule search below
+  rule_queries:           # pass and grade questions: rule docs are searched with the question and these
+    - "pass criteria minimum marks theory FAT laboratory project grand total"
+    - "assessment components weightage CAT FAT digital assignment continuous assessment marks"
+    - "absolute grading relative grading letter grade marks range cutoff"
+  rule_syllabus_query: "course type theory lab LTPC credits"  # finds the course page in its syllabus
 
 confidence:
   ocr_warn_below: 0.85    # cited chunk below this: show scan warning
-  digit_conf_min: 0.9     # rule from a line with digits below this: no auto-approve
   classifier_min: 0.8     # below this: admin confirms doc_type
   alias_fuzzy_min: 90     # rapidfuzz score for course alias match
 
 chat:
   history_turns: 3
+  step_tolerance: 0.01    # pass and grade math: a step result further than this from its expression is rejected
 
 auth:
   jwt_expiry_min: 120
+  jwt_algorithm: "HS256"
+  jwt_secret_env: "IDP_JWT_SECRET"  # env var holding the signing secret; never put the secret here
+  jwt_secret_min_bytes: 32          # shorter secret: refuse to start
 
 eval:
   recall_k: 5             # Recall@k; must not exceed retrieve.rerank_keep

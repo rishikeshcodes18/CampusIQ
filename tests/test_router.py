@@ -131,3 +131,37 @@ def test_topic_is_passed_through_and_blank_topic_is_none(
 def test_duplicate_intents_are_collapsed(courses: list[Course], settings: Settings) -> None:
     route, _ = run("rules?", [router_json(["rules", "rules", "marks"])], courses, settings)
     assert route.intents == ["rules", "marks"]
+
+
+@pytest.mark.parametrize("null_word", ["null", "None", "NULL"])
+def test_null_word_course_is_no_course(
+    null_word: str, courses: list[Course], settings: Settings
+) -> None:
+    reply = json.dumps({"intents": ["rules"], "course": null_word, "exam": null_word})
+    route, _ = run("What is the minimum mark to pass?", [reply], courses, settings)
+    assert route.course_code is None
+    assert route.exam_name is None
+    assert route.reply is None
+
+
+def test_named_student_drops_class_marks(courses: list[Course], settings: Settings) -> None:
+    reply = json.dumps(
+        {"intents": ["class_marks", "marks"], "course": "BCSE303L", "student_id": "2099CSE9999"}
+    )
+    route, _ = run("Marks of 2099CSE9999 in BCSE303L", [reply], courses, settings)
+    assert route.intents == ["marks"]
+    assert route.needs_data
+
+
+def test_named_student_with_only_class_marks_becomes_marks(
+    courses: list[Course], settings: Settings
+) -> None:
+    reply = json.dumps({"intents": ["class_marks"], "course": "BCSE303L", "student_id": "S9"})
+    route, _ = run("CAT1 of S9 in BCSE303L", [reply], courses, settings)
+    assert route.intents == ["marks"]
+
+
+def test_class_marks_without_student_id_is_kept(courses: list[Course], settings: Settings) -> None:
+    reply = json.dumps({"intents": ["class_marks"], "course": "BCSE303L", "exam": "CAT1"})
+    route, _ = run("Class average of CAT1 in BCSE303L", [reply], courses, settings)
+    assert route.intents == ["class_marks"]

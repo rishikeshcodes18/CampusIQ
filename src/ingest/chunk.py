@@ -38,6 +38,7 @@ class ChunkRecord(BaseModel):
     source: Literal["text", "ocr"]
     is_latest: bool = True
     applies_to_batch: str = "all"
+    ingested_at: str | None = None
 
 
 @dataclass(frozen=True)

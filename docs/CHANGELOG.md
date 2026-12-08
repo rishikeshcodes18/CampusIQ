@@ -41,3 +41,46 @@ Known limits:
 - Rule questions on attendance exceptions and the grading system give no info.
 - Marks and grades intents get NO_INFO until the data tools in v0.7.
 - English only, one user, one laptop, one course per doc, no attendance.
+
+## v0.7 tuning (2026-12-08, before the v0.7 tag): rule search and router
+
+Measured with `eval-data` (M7.18, 18 questions on seed data) and `eval-llm`. qwen2.5:7b-instruct.
+
+| Change | Before | After |
+|---|---|---|
+| Rule docs also searched with `retrieve.rule_queries` (3 fixed queries), syllabus with `retrieve.rule_syllabus_query`, `retrieve.rule_keep_per_query: 3`. `rerank_threshold` stays 0.3: for "Will I pass X?" every rule chunk scored 0.00 to 0.01, so a lower threshold would only let in wrong chunks | Rule-chunk Recall@5 0.167 | 1.000 |
+| Router prompt: course from anywhere in the question, exam names (CAT2, DA, FAT, QUIZ, LAB, never a course), "failed" counts need rules, class average needs no rules, "what grade did I get" is grades only. Code: "null"/"none" strings become null; a named student_id drops class_marks | Access refusal accuracy 0.750, fixed-reply accuracy 0.667 | 1.000, 1.000 |
+| Same router change, labelled router set | Router accuracy 0.900 | 1.000 (prompt was tuned on these questions; expect less on new ones) |
+| `ollama.options.num_ctx: 8192` (Ollama ran at 4096), `temperature: 0.0` | c01 (200 class rows) gave no steps | c01 times out at `ollama.timeout_s` 120 s |
+| Guard accuracy | 0.850 | 0.850 (unchanged) |
+
+Math accuracy (Claude's check): 0 / 2 before, 0 / 3 after. The local LLM miscounts rows, mis-adds 34 numbers, drops a scored zero, and uses pass marks the cited chunks do not give. Verdicts: eval/results/data_eval_20261208T195049_verdict.md and data_eval_20261208T205855_verdict.md.
+
+Open:
+- Math is the weak step, not retrieval or routing.
+- x01 ("minimum FAT mark needed to pass a theory course") is still routed with marks in isolated router runs.
+- c01: 200 class rows time out at 120 s.
+- No circular ingested, so the contradiction case has no real conflicting chunks.
+
+## v0.7 (2026-12-08): student data, pass and grade answers, API
+
+Modules: M7.1 SQLite schema, M7.4 and M7.11 seed data (data/student_seed.sql, `seed --sql`, `user add`), M7.5 data tools, M7.7 router multi-tool, M7.8 auth (bcrypt, JWT), M7.9 FastAPI /login, /ask, /search, M7.10 delete cascade, M7.12 rules engine dropped (rules come from chunks at question time), M7.13 document registry and `ingested_at`, M7.14 marks to prompt text, M7.15 pass and grade answers by the LLM, M7.16 access by role, M7.17 admin class data, M7.18 data eval with Claude's math check, M7.19 CLI `ask --user`, M7.20 pass answer math guard (safe step parser, fixed pass fields, Python-written pass sentence).
+Dropped: M7.2 rule extractor, M7.3 rule approve, M7.6 calc (replaced by M7.12 and M7.15).
+
+Retrieval eval (`eval/questions_regulations_v5.json`, saved as eval/results/v0.7.json):
+- Recall@5: 1.000
+- MRR: 0.950
+- Pass: 20 of 20 found in the top 5 (18 at rank 1, 2 at rank 2)
+
+Data eval (from the v0.7 tuning run above, before M7.20): rule-chunk Recall@5 1.000, access refusal accuracy 1.000, fixed-reply accuracy 1.000, math accuracy 0 / 3. Math accuracy with the M7.20 guard is not measured yet.
+
+Tests: 478 passed.
+
+Known limits:
+- Math with the guard is unmeasured. The guard turns a wrong step into a retry, then CANT_ANSWER; it cannot catch a wrong rule value read from a chunk.
+- A pass answer works out the needed score for one exam not held yet.
+- c01 (class average over 200 rows) times out at `ollama.timeout_s` 120 s.
+- No circular ingested, so the contradiction case has no real conflicting chunks.
+- "Newer" means ingested later, not issued later.
+- Student data is fake seed data. No attendance.
+- English only, one user, one laptop, one course per doc.

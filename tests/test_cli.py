@@ -68,6 +68,7 @@ def write_config(tmp_path: Path, embedding_model: str = "test/model-a") -> Path:
     raw = yaml.safe_load((PROJECT_ROOT / "config.yaml").read_text(encoding="utf-8"))
     raw["models"]["embedding"] = embedding_model
     raw["paths"]["chroma"] = str(tmp_path / "chroma")
+    raw["paths"]["sqlite"] = str(tmp_path / "idp.db")
     raw["paths"]["courses"] = str(FIXTURES / "courses.json")
     config_path = tmp_path / f"config_{embedding_model.replace('/', '_')}.yaml"
     config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")

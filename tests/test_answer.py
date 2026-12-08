@@ -9,7 +9,7 @@ from src.config import Settings, load_settings
 from src.ingest.courses import load_courses
 from src.llm.answer import AnswerResult, fixed_route_reply, generate_answer
 from src.llm.client import ChatMessage
-from src.llm.prompts import CANT_ANSWER, NO_INFO, OUT_OF_SCOPE, SCAN_WARNING
+from src.llm.prompts import CANT_ANSWER, NO_INFO, OUT_OF_SCOPE
 from src.llm.router import Route, route_question
 from src.retrieve.search import SearchResult
 
@@ -113,7 +113,7 @@ def test_low_extract_conf_on_cited_chunk_adds_scan_warning(settings: Settings) -
     low = settings.confidence.ocr_warn_below - 0.1
     client = ScriptedClient([reply("75 percent", ["scan"])])
     result = run(client, [make_chunk("scan", low), make_chunk("text")], settings)
-    assert result.warnings == [SCAN_WARNING]
+    assert result.warnings == ["scan_warning"]
 
 
 def test_low_extract_conf_on_uncited_chunk_has_no_warning(settings: Settings) -> None:

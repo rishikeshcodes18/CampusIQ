@@ -1,4 +1,4 @@
-# Data and rules design
+# Data and access design
 
 ## SQLite tables
 - departments(dept_id, name)
@@ -11,43 +11,51 @@
 - marks(student_id, exam_id, attempt, score) where score NULL means not held
 - grades(student_id, course_code, semester, attempt, grade, grade_points)
 - documents: see ingest.md
-- rules(rule_id, key, value, applies_to_course_type, applies_to_batch, doc_id, page, min_digit_conf, status, superseded_by)
 
 Roles in v1: student, admin.
 
-## Rule extraction
-- Runs on docs with doc_type rules or circular.
-- Fixed keys only: `weightage.<exam_name>`, `fat_min_pct`, `total_pass`, `grade_cutoff.<grade>`, `grading_type`. Any other key is dropped.
-- Each rule keeps its doc_id and page.
-- status starts as `pending`. A rule with `min_digit_conf` below `confidence.digit_conf_min` can never be auto-approved.
-- Admin approves or rejects. A newer approved rule with the same key and scope sets `superseded_by` on the old one.
-- Only `approved` rules with no `superseded_by` are used.
-- `applies_to_course_type` and `applies_to_batch` default to "all".
+## Rules (v0.7 change)
+- There is no rules table. Pass marks, weightage, grade cutoffs and grading type are read from retrieved chunks each time a question needs them.
+- Search scope for a pass or grade question: rules and circular docs, plus the syllabus doc of the asked course. The syllabus course page says whether the course is theory, lab or both.
+- The rule docs are searched with the question and with each of `retrieve.rule_queries`; the syllabus with the question and `retrieve.rule_syllabus_query`. Each search keeps `retrieve.rule_keep_per_query` chunks. Reason: "Will I pass X?" shares no words with the regulation text, so the reranker scores every rule chunk near 0 for it (M7.18 eval).
+- Two chunks give different values for the same rule: the chunk with the newer `ingested_at` wins.
+- No rule chunk found: RULE_MISSING. The LLM never guesses a rule.
 
 ## Data tools
-- `get_marks(user, course_code)` and `get_grades(user, course_code)`.
-- A student can only read their own rows. student_id comes from the token, never from the question.
+- `get_marks(caller, course_code, student_id=None)` and `get_grades(caller, course_code, student_id=None)`.
+- Student caller: student_id always comes from the token. A student_id in the question is ignored. A question about another student gives NOT_YOUR_DATA.
+- Admin caller: the student_id comes from the question. Code checks it exists; unknown gives STUDENT_NOT_FOUND. No student_id named: ASK_WHICH_STUDENT.
+- `get_class_marks(caller, course_code, exam_name, class_name=None)` in src/data/class_tools.py: admin only. Returns every enrolled student's row (latest attempt in the exam's semester; a missing marks row shows as not held yet). The exam with that name and the highest exam_id is used. Unknown exam: EXAM_NOT_FOUND. Unknown class: CLASS_NOT_FOUND. A class name shared by two departments: CLASS_AMBIGUOUS. A student caller gets NOT_YOUR_DATA, even when the same question also asks for their own marks. The LLM computes the average and shows its steps, and states the semester and the number of students used. An answer with no steps is refused unless the exam is cancelled. A class question that also needs a rule (for example "how many failed CAT1") gives RULE_MISSING, because the class path does not search rule chunks.
 - Check enrollment first. Not enrolled: NOT_ENROLLED.
 - Use the latest attempt unless asked.
+- Documents: both roles read and search the same docs. Only an admin adds, replaces or deletes docs (API routes in v0.9).
 
-## Pass calculation (Python only)
-- weighted(exam) = score / max_marks × weightage. Skip exams with NULL score.
-- internal = sum of weighted for written exams.
-- needed_weight = total_pass − internal.
-- fat_needed = max(needed_weight / weightage.FAT × FAT max_marks, fat_min_pct / 100 × FAT max_marks).
-- fat_needed above FAT max_marks: CANNOT_REACH.
-- Any required rule missing: RULE_MISSING.
-- Every pass answer adds ATTENDANCE_CAVEAT.
+## Marks to prompt text (Python)
+- Python turns mark rows into labelled lines before they reach the LLM.
+- score NULL: `<exam>: not held yet`. score 0: `<exam>: 0 / <max> (scored zero)`. status cancelled: `<exam>: cancelled`. Otherwise `<exam>: <score> / <max>`.
+- The word "None" never reaches a prompt.
 
-## Grades
-- A grade already in the grades table: return it.
-- grading_type relative and asked to predict: RELATIVE_GRADE. Still show the pass check.
-- grading_type absolute: predict from `grade_cutoff.*` rules.
+## Pass and grade math (LLM)
+- The LLM gets the marks lines and the rule chunks, does the math, and returns each step: label, expression, result.
+- The answer cites the rule chunks it used.
+- Grades: a grade already in the grades table is returned as is. This holds for pass questions too: if the latest enrollment of the course is graded, a pass or grade question gets RECORDED_GRADE from code, with no rule search and no math. Code never says whether the grade is a pass. In a question that also asks about documents, the grade goes to the LLM as a fact instead. A retake with no grade yet runs the pass math.
+- grading_type relative and asked to predict: RELATIVE_GRADE. Still give the pass check.
+- grading_type absolute: predict from the cutoff chunk.
+- grading_type not found in any chunk: give both cases, the relative reason and the absolute prediction.
+- Every pass answer that does the math adds ATTENDANCE_CAVEAT. A recorded grade is final and gets no caveat.
+- Each math step that decides the outcome compares numbers with `>=` or `<`. Code rejects a found-rule answer whose steps have no comparison and retries once.
+- Since M7.20, code also works out every step with a safe parser and checks the pass fields against the steps and the marks (see llm.md). This catches a wrong sum or a wrong comparison. It does not catch a wrong rule value read from a chunk; the eval math check (M7.18) does.
+- Eval math check (M7.18): the eval script saves the LLM's answers and steps. Claude Code then reads them and the seed data in the session, redoes each calculation and records the verdict. No API key. The app never calls Claude.
 
 ## Auth
 - passlib bcrypt for passwords. PyJWT tokens, expiry `auth.jwt_expiry_min`.
 - Token holds user_id, role, student_id.
+- Signing secret comes from the env var named in `auth.jwt_secret_env`, never from config.yaml. Shorter than `auth.jwt_secret_min_bytes`: refuse to start.
+- `python -m src.cli user add <user_id> --role student|admin [--student-id <id>]` creates a user. The password is read from a prompt, never from an argument.
 
-## Fake data
-- Faker. 200 students across 3 departments.
-- Generate after rules are approved, so marks match the weightage and max marks.
+## Seed data
+- The seed data lives in data/student_seed.sql: one `INSERT` per line, for departments, classes, students, enrollments, exams, marks and grades. It was made once by a Faker generator, which is now removed. Edit the file by hand. Ask the user before adding new fake data.
+- 202 students across 3 departments. Completed-semester grades are fake and assigned by rank of score. They do not follow any real cutoff.
+- Hand-added edge cases: a second attempt after an F, a cancelled exam, scores of 0, a student in only one course, a student with no enrollments. tests/test_seed_sql.py checks that they stay in the file.
+- `seed --sql <file>` loads it: it clears student data and student logins, upserts courses from courses.json, then runs each line in one transaction. Any line that is not one `INSERT` into those tables is refused. Admin logins are kept.
+- Real student data replaces seed data later.

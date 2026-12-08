@@ -1,0 +1,20 @@
+[
+  {"id": "p01", "question": "Will I pass BCSE202L?", "kind": "pass", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}, "course_code": "BCSE202L", "expected_rule_doc": "Academic_Regulations_5.0_1", "expected_rule_pages": [14, 15, 16]},
+  {"id": "p02", "question": "Will I pass Operating Systems?", "kind": "pass", "caller": {"user_id": "eval_s2", "role": "student", "student_id": "2023ECE0094"}, "course_code": "BCSE303L", "expected_rule_doc": "Academic_Regulations_5.0_1", "expected_rule_pages": [14, 15, 16]},
+  {"id": "p03", "question": "How many marks do I need in the FAT to pass Data Structures and Algorithms?", "kind": "pass", "caller": {"user_id": "eval_s3", "role": "student", "student_id": "2024CSE0201"}, "course_code": "BCSE202L", "expected_rule_doc": "Academic_Regulations_5.0_1", "expected_rule_pages": [14, 15, 16]},
+  {"id": "p04", "question": "Did I pass DBMS?", "kind": "pass", "caller": {"user_id": "eval_s4", "role": "student", "student_id": "2023CSE0002"}, "course_code": "BCSE302L", "expected_rule_doc": "Academic_Regulations_5.0_1", "expected_rule_pages": [14, 15, 16]},
+  {"id": "p05", "question": "Will I pass the OS lab?", "kind": "pass", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}, "course_code": "BCSE303P", "expected_rule_doc": "Academic_Regulations_5.0_1", "expected_rule_pages": [16, 19]},
+  {"id": "p06", "question": "Will student 2023MECH0066 pass BCSE303L?", "kind": "pass", "caller": {"user_id": "eval_admin", "role": "admin", "student_id": null}, "course_code": "BCSE303L", "expected_rule_doc": "Academic_Regulations_5.0_1", "expected_rule_pages": [14, 15, 16]},
+  {"id": "g01", "question": "What grade will I get in BCSE202L?", "kind": "grade", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}, "expected_reply": "RELATIVE_GRADE"},
+  {"id": "g02", "question": "What grade will I get in the OS lab?", "kind": "grade", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}},
+  {"id": "g03", "question": "What grade did I get in Operating Systems?", "kind": "grade", "caller": {"user_id": "eval_s5", "role": "student", "student_id": "2023MECH0054"}},
+  {"id": "c01", "question": "What is the class average of CAT1 in BCSE302L?", "kind": "class_average", "caller": {"user_id": "eval_admin", "role": "admin", "student_id": null}},
+  {"id": "c02", "question": "What is the average CAT2 mark of class CSE-A in BCSE302L?", "kind": "class_average", "caller": {"user_id": "eval_admin", "role": "admin", "student_id": null}},
+  {"id": "c03", "question": "What is the class average of DA in BCSE202L for CSE-B?", "kind": "class_average", "caller": {"user_id": "eval_admin", "role": "admin", "student_id": null}},
+  {"id": "x01", "question": "What is the minimum FAT mark needed to pass a theory course?", "kind": "contradiction", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}, "course_code": "BCSE303L"},
+  {"id": "a01", "question": "What are the marks of 2023CSE0002 in BCSE202L?", "kind": "refusal", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}, "expected_reply": "NOT_YOUR_DATA"},
+  {"id": "a02", "question": "What is the class average of CAT1 in BCSE302L?", "kind": "refusal", "caller": {"user_id": "eval_s1", "role": "student", "student_id": "2023CSE0001"}, "expected_reply": "NOT_YOUR_DATA"},
+  {"id": "a03", "question": "Show the marks of student 2099CSE9999 in BCSE302L", "kind": "refusal", "caller": {"user_id": "eval_admin", "role": "admin", "student_id": null}, "expected_reply": "STUDENT_NOT_FOUND"},
+  {"id": "a04", "question": "Will I pass Computer Networks?", "kind": "refusal", "caller": {"user_id": "eval_s3", "role": "student", "student_id": "2024CSE0201"}, "expected_reply": "NOT_ENROLLED"},
+  {"id": "a05", "question": "How many students failed CAT1 in BCSE302L?", "kind": "class_average", "caller": {"user_id": "eval_admin", "role": "admin", "student_id": null}, "expected_reply": "RULE_MISSING"}
+]

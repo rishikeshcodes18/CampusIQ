@@ -41,11 +41,13 @@ Flow: PDF, page check, text or OCR, markdown, classify, chunk, embed and index. 
 - chunk_id = short hash of doc_id, heading_path and part index. Same input gives the same id.
 
 ## Chunk fields
-chunk_id, doc_id, doc_type, course_code, module_no, heading_path, page_start, page_end, text, extract_conf, min_digit_conf, source, is_latest, applies_to_batch ("all").
+chunk_id, doc_id, doc_type, course_code, module_no, heading_path, page_start, page_end, text, extract_conf, min_digit_conf, source, is_latest, applies_to_batch ("all"), ingested_at (UTC ISO, v0.7).
 
 ## Documents table
 doc_id, file_name, file_hash, doc_type, course_code, effective_date, is_latest, superseded_by, ingested_at.
+- Ingest writes one row per doc (v0.7). Every chunk of the doc carries the same `ingested_at`.
+- "Newer" means a later `ingested_at`. It is not the date the doc was issued.
 
 ## Re-ingest
-- Same file hash: skip.
-- Changed hash: delete the old doc's chunks, BM25 entries and rules, then ingest again.
+- Same file hash: skip. `ingested_at` stays.
+- Changed hash: delete the old doc's chunks and BM25 entries, then ingest again with a new `ingested_at`.
