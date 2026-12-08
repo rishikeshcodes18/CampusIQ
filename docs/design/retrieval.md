@@ -10,8 +10,8 @@ Flow: filter, BM25 and vector search, RRF merge, rerank, threshold.
 ## Filter
 - Runs before search, on metadata only.
 - Always: `is_latest = true`.
-- From the router: `doc_type`, `course_code`, `module_no` when known.
-- Chroma uses `where`. BM25 filters its candidate list in Python with the same conditions.
+- From the router: `doc_type`, `course_code`, `module_no` when known. `doc_type` can be one type or a list (any of).
+- Chroma uses `where` (`$eq`, or `$in` for a list). BM25 filters its candidate list in Python with the same conditions.
 - If the router is unsure of doc_type, search all types.
 
 ## Search

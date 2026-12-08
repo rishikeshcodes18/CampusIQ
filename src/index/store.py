@@ -13,11 +13,17 @@ logger = logging.getLogger(__name__)
 COLLECTION_NAME = "chunks"
 MODEL_NAME_KEY = "embedding_model"
 MetadataValue = str | int | float | bool
-MetadataFilter = dict[str, MetadataValue]
+MetadataFilter = dict[str, MetadataValue | list[MetadataValue]]
+
+
+def chroma_condition(key: str, value: MetadataValue | list[MetadataValue]) -> Where:
+    if isinstance(value, list):
+        return {key: {"$in": value}}
+    return {key: {"$eq": value}}
 
 
 def chroma_where(where: MetadataFilter) -> Where | None:
-    conditions: list[Where] = [{key: {"$eq": value}} for key, value in where.items()]
+    conditions: list[Where] = [chroma_condition(key, value) for key, value in where.items()]
     if not conditions:
         return None
     if len(conditions) == 1:

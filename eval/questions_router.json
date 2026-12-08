@@ -1,0 +1,12 @@
+[
+  {"question": "What is the minimum attendance?", "intents": ["rules"], "course_mention": null, "course_code": null, "module_no": null},
+  {"question": "Topics in module 3 of OS?", "intents": ["syllabus"], "course_mention": "OS", "course_code": "BCSE303L", "module_no": 3},
+  {"question": "When does the semester end?", "intents": ["calendar"], "course_mention": null, "course_code": null, "module_no": null},
+  {"question": "Show DBMS question papers from 2024", "intents": ["pyq"], "course_mention": "DBMS", "course_code": "BCSE302L", "module_no": null},
+  {"question": "What are my marks in BCSE303L?", "intents": ["marks"], "course_mention": "BCSE303L", "course_code": "BCSE303L", "module_no": null},
+  {"question": "What grade did I get in OS lab?", "intents": ["grades"], "course_mention": "OS lab", "course_code": "BCSE303P", "module_no": null},
+  {"question": "Who won IPL?", "intents": ["out_of_scope"], "course_mention": null, "course_code": null, "module_no": null},
+  {"question": "Will I pass Operating Systems?", "intents": ["rules", "marks"], "course_mention": "Operating Systems", "course_code": "BCSE303L", "module_no": null},
+  {"question": "Textbooks for database systems", "intents": ["syllabus"], "course_mention": "database systems", "course_code": "BCSE302L", "module_no": null},
+  {"question": "When is the CAT exam for operating system?", "intents": ["calendar"], "course_mention": "operating system", "course_code": "BCSE303L", "module_no": null}
+]

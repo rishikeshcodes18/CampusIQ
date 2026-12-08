@@ -113,6 +113,8 @@ def test_filter_on_missing_key_does_not_match(settings: Settings) -> None:
         {"is_latest": True, "doc_type": "syllabus"},
         {"is_latest": True, "course_code": "BCSE303L", "doc_type": "syllabus"},
         {"is_latest": False},
+        {"is_latest": True, "doc_type": ["syllabus", "rules"]},
+        {"doc_type": ["pyq"]},
     ],
 )
 def test_bm25_and_chroma_filters_select_same_chunks(
@@ -131,6 +133,9 @@ def test_chroma_where_shapes() -> None:
     assert chroma_where({"is_latest": True}) == {"is_latest": {"$eq": True}}
     assert chroma_where({"is_latest": True, "module_no": 3}) == {
         "$and": [{"is_latest": {"$eq": True}}, {"module_no": {"$eq": 3}}]
+    }
+    assert chroma_where({"doc_type": ["rules", "circular"]}) == {
+        "doc_type": {"$in": ["rules", "circular"]}
     }
 
 

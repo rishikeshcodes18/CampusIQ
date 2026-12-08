@@ -33,7 +33,7 @@ class SearchServices:
 class SearchScope(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    doc_type: DocType | None = None
+    doc_type: DocType | list[DocType] | None = None
     course_code: str | None = None
     module_no: int | None = None
 
@@ -49,6 +49,9 @@ class SearchResult(BaseModel):
     page_end: int
     heading_path: str
     extract_conf: float
+    doc_type: DocType | None = None
+    course_code: str | None = None
+    module_no: int | None = None
     bm25_rank: int | None
     vector_rank: int | None
     rrf_score: float
@@ -103,6 +106,9 @@ def build_result(
         page_end=int(metadata["page_end"]),
         heading_path=str(metadata["heading_path"]),
         extract_conf=float(metadata["extract_conf"]),
+        doc_type=metadata.get("doc_type"),
+        course_code=metadata.get("course_code"),
+        module_no=metadata.get("module_no"),
         bm25_rank=candidate.bm25_rank,
         vector_rank=candidate.vector_rank,
         rrf_score=candidate.rrf_score,

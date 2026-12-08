@@ -31,6 +31,10 @@ def normalize_name(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+def compact_code(text: str) -> str:
+    return re.sub(r"[\s-]", "", normalize_name(text)).upper()
+
+
 def mentions_lab(normalized_text: str) -> bool:
     return any(word in LAB_WORDS for word in normalized_text.split())
 
@@ -77,7 +81,7 @@ def match_course_code(query: str, courses: list[Course], settings: Settings) -> 
     if not normalized_query:
         return None
     codes = {course.code for course in courses}
-    compact_query = re.sub(r"[\s-]", "", normalized_query).upper()
+    compact_query = compact_code(query)
     if compact_query in codes:
         return compact_query
     code_by_alias = alias_map(courses)

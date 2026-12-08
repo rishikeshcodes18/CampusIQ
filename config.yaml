@@ -30,6 +30,8 @@ paths:
   courses: "data/courses.json"  # v0.3 course list; moves into SQLite in v0.7
   output: "output/"
   eval_questions: "eval/questions_regulations_v5.json"
+  eval_router_questions: "eval/questions_router.json"  # labelled intents, course, module
+  eval_guard_questions: "eval/questions_guard.json"    # out-of-scope and "what is X"
   eval_results: "eval/results/"
 
 extract:

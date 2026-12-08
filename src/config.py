@@ -65,6 +65,8 @@ class PathsConfig(StrictModel):
     courses: ConfigPath
     output: ConfigPath
     eval_questions: ConfigPath
+    eval_router_questions: ConfigPath
+    eval_guard_questions: ConfigPath
     eval_results: ConfigPath
 
 

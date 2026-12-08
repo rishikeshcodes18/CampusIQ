@@ -49,12 +49,12 @@ Demo: query, top chunks with doc and page, eval numbers.
 | ID | Module | Files | Needs | Check | Status |
 |---|---|---|---|---|---|
 | M5.1 | Ollama client: model from config, startup check, fallback model | src/llm/client.py | M3.1 | Missing model prints `ollama pull <name>`. Fallback model used when set. | done |
-| M5.2 | Answer generator: chunks only, cite chunk_id, code checks ids, today's date, scan warning | src/llm/answer.py, src/llm/prompts.py | M5.1, M3.9 | A cited id that was not supplied is rejected. Low extract_conf adds the warning. | todo |
-| M5.3 | Router: intents rules, syllabus, calendar, pyq, out_of_scope. Pydantic output, one retry | src/llm/router.py | M5.1 | 10 labelled questions route correctly. Broken JSON retries once, then "can't answer". | todo |
-| M5.4 | Fixed replies: out of scope, no info, concept question gives syllabus location only | src/llm/answer.py | M5.2, M5.3 | "What is deadlock" returns module location, no explanation. "Who won IPL" returns out-of-scope text. | todo |
-| M5.5 | Follow-up rewrite from last history_turns turns | src/llm/rewrite.py | M5.1 | "and for DBMS?" after an OS question becomes a full DBMS question. | todo |
-| M5.6 | Classifier LLM fallback below classifier_min | src/ingest/classify.py | M5.1, M3.5 | A doc with no keywords gets an LLM label. Low confidence is flagged for admin. | todo |
-| M5.7 | CLI ask, eval extended with 10 out-of-scope and 10 "what is X" questions | src/cli.py, eval/ | M5.2 to M5.5 | `ask` answers with valid citations. Eval reports router and guard accuracy. | todo |
+| M5.2 | Answer generator: chunks only, cite chunk_id, code checks ids, today's date, scan warning | src/llm/answer.py, src/llm/prompts.py | M5.1, M3.9 | A cited id that was not supplied is rejected. Low extract_conf adds the warning. | done |
+| M5.3 | Router: intents rules, syllabus, calendar, pyq, out_of_scope. Pydantic output, one retry | src/llm/router.py | M5.1 | 10 labelled questions route correctly. Broken JSON retries once, then "can't answer". | done |
+| M5.4 | Fixed replies: out of scope, no info, concept question gives syllabus location only | src/llm/answer.py | M5.2, M5.3 | "What is deadlock" returns module location, no explanation. "Who won IPL" returns out-of-scope text. | done |
+| M5.5 | Follow-up rewrite from last history_turns turns | src/llm/rewrite.py | M5.1 | "and for DBMS?" after an OS question becomes a full DBMS question. | done |
+| M5.6 | Classifier LLM fallback below classifier_min | src/ingest/classify.py | M5.1, M3.5 | A doc with no keywords gets an LLM label. Low confidence is flagged for admin. | done |
+| M5.7 | CLI ask, eval extended with 10 out-of-scope and 10 "what is X" questions | src/cli.py, eval/ | M5.2 to M5.5 | `ask` answers with valid citations. Eval reports router and guard accuracy. Guard accuracy counts "what is X" answers that give location only, with no explanation, on the real model. | done |
 
 Done when: all modules done.
 Demo: rule question, syllabus question, follow-up, out-of-scope question.

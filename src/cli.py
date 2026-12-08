@@ -1,13 +1,28 @@
 import argparse
 import logging
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import get_args
 
-from eval.run_eval import EvalReport, load_questions, run_eval, save_report
+from eval.run_eval import load_questions, run_eval, save_report
+from eval.run_llm_eval import (
+    GuardQuestion,
+    RouterQuestion,
+    load_question_file,
+    run_llm_eval,
+    save_llm_report,
+)
+from src.cli_format import (
+    format_eval_report,
+    format_llm_eval_report,
+    format_reply,
+    format_result,
+)
 from src.config import Settings, load_settings
-from src.errors import IdpError, IndexStoreError
+from src.errors import IdpError, IndexStoreError, LlmError
 from src.index.bm25 import BM25Index
 from src.index.embed import Embedder
 from src.index.store import ChromaStore
@@ -16,13 +31,16 @@ from src.ingest.classify import DocType, classify_document
 from src.ingest.courses import Course, load_courses
 from src.ingest.extract import extract_pages
 from src.ingest.ocr import LineReader, PaddleLineReader, ocr_flagged_pages
+from src.llm.ask import AskServices, answer_question
+from src.llm.client import OllamaClient
+from src.llm.rewrite import ChatHistory
 from src.retrieve.rerank import Reranker
-from src.retrieve.search import SearchResult, SearchScope, SearchServices, search
+from src.retrieve.search import SearchScope, SearchServices, search
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIG_PATH = Path("config.yaml")
-PREVIEW_CHARS = 300
+CLI_USER = "cli"
 
 
 @dataclass
@@ -32,6 +50,7 @@ class IngestTools:
     embedder: Embedder
     count_tokens: TokenCounter
     courses: list[Course]
+    llm_client: OllamaClient | None = None
     ocr_reader: LineReader | None = field(default=None)
 
     def reader(self) -> LineReader:
@@ -53,7 +72,13 @@ def ingest_pdf(pdf_path: Path, tools: IngestTools, doc_type: DocType | None) -> 
     pages = extract_pages(pdf_path, settings)
     if any(page.needs_ocr for page in pages):
         pages = ocr_flagged_pages(pdf_path, pages, tools.reader(), settings)
-    classification = classify_document(pdf_path.name, pages, tools.courses, settings, doc_type)
+    try:
+        classification = classify_document(
+            pdf_path.name, pages, tools.courses, settings, doc_type, tools.llm_client
+        )
+    except LlmError as error:
+        print(f"  WARNING {pdf_path.name}: classifier LLM failed, using keywords: {error}")
+        classification = classify_document(pdf_path.name, pages, tools.courses, settings, doc_type)
     for warning in classification.warnings:
         print(f"  WARNING {pdf_path.name}: {warning}")
     if classification.needs_review:
@@ -83,6 +108,14 @@ def check_model_match(store: ChromaStore) -> None:
         raise IndexStoreError(f"{store.model_mismatch_warning} Run ingest with --reindex.")
 
 
+def load_classifier_llm(settings: Settings) -> OllamaClient | None:
+    try:
+        return OllamaClient(settings)
+    except LlmError as error:
+        print(f"  WARNING: classifier LLM fallback is off: {error}")
+        return None
+
+
 def load_ingest_tools(settings: Settings, reindex: bool) -> IngestTools:
     store = ChromaStore(settings, settings.models.embedding)
     if not reindex:
@@ -93,6 +126,7 @@ def load_ingest_tools(settings: Settings, reindex: bool) -> IngestTools:
         embedder=Embedder(settings),
         count_tokens=load_token_counter(settings),
         courses=load_courses(settings.paths.courses),
+        llm_client=load_classifier_llm(settings),
     )
     if reindex:
         store.reset()
@@ -120,31 +154,6 @@ def run_ingest(args: argparse.Namespace, settings: Settings) -> int:
     return 1 if failed else 0
 
 
-def format_rank(rank: int | None) -> str:
-    return "-" if rank is None else str(rank)
-
-
-def format_result(position: int, result: SearchResult) -> str:
-    pages = (
-        str(result.page_start)
-        if result.page_start == result.page_end
-        else f"{result.page_start}-{result.page_end}"
-    )
-    preview = " ".join(result.text.split())[:PREVIEW_CHARS]
-    return "\n".join(
-        [
-            f"[{position}] doc {result.file_name or result.doc_id}, page {pages}, "
-            f"chunk {result.chunk_id}",
-            f"    heading: {result.heading_path}",
-            f"    rerank {result.rerank_score:.3f}, rrf {result.rrf_score:.4f}, "
-            f"bm25 rank {format_rank(result.bm25_rank)}, "
-            f"vector rank {format_rank(result.vector_rank)}, "
-            f"extract_conf {result.extract_conf:.2f}",
-            f"    {preview}",
-        ]
-    )
-
-
 def load_search_services(settings: Settings) -> SearchServices:
     store = ChromaStore(settings, settings.models.embedding)
     check_model_match(store)
@@ -168,21 +177,63 @@ def run_search(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def print_eval_report(report: EvalReport, report_path: Path) -> None:
-    for result in report.questions:
-        rank = "miss" if result.hit_rank is None else f"rank {result.hit_rank}"
-        print(f"  {result.id} {rank:7} {result.question}")
-    print(f"Questions: {report.question_count}")
-    print(f"Recall@{report.k}: {report.recall_at_k:.3f}")
-    print(f"MRR: {report.mrr:.3f}")
-    print(f"Saved results to {report_path}")
-
-
 def run_eval_command(settings: Settings) -> int:
     questions = load_questions(settings.paths.eval_questions)
     report = run_eval(questions, settings, load_search_services(settings))
     report_path = save_report(report, settings.paths.eval_results)
-    print_eval_report(report, report_path)
+    print(format_eval_report(report, report_path))
+    return 0
+
+
+def load_ask_services(settings: Settings, client: OllamaClient) -> AskServices:
+    return AskServices(
+        search=load_search_services(settings),
+        client=client,
+        courses=load_courses(settings.paths.courses),
+    )
+
+
+def read_questions() -> Iterator[str]:
+    while True:
+        try:
+            question = input("ask> ").strip()
+        except EOFError:
+            return
+        if not question:
+            return
+        yield question
+
+
+def run_ask(args: argparse.Namespace, settings: Settings) -> int:
+    services = load_ask_services(settings, OllamaClient(settings))
+    history = ChatHistory(settings)
+    questions = [args.question] if args.question else read_questions()
+    failed = False
+    for question in questions:
+        turns = history.recent(CLI_USER)
+        try:
+            reply = answer_question(question, turns, date.today(), services, settings)
+        except LlmError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            failed = True
+            continue
+        if reply.question != question:
+            print(f"(read as: {reply.question})")
+        print(format_reply(reply))
+        history.add(CLI_USER, reply.question, reply.answer.text)
+    return 1 if failed else 0
+
+
+def run_llm_eval_command(settings: Settings) -> int:
+    router_questions = load_question_file(settings.paths.eval_router_questions, RouterQuestion)
+    guard_questions = load_question_file(settings.paths.eval_guard_questions, GuardQuestion)
+    client = OllamaClient(settings)
+    services = load_ask_services(settings, client)
+    report = run_llm_eval(
+        router_questions, guard_questions, date.today(), services, settings, client.model_name
+    )
+    report_path = save_llm_report(report, settings.paths.eval_results)
+    print(format_llm_eval_report(report, report_path))
     return 0
 
 
@@ -201,6 +252,9 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--course")
     search_parser.add_argument("--module", type=int)
     commands.add_parser("eval", help="Run the retrieval eval: Recall@k and MRR")
+    ask_parser = commands.add_parser("ask", help="Answer a question; no question starts a chat")
+    ask_parser.add_argument("question", nargs="?")
+    commands.add_parser("eval-llm", help="Run the router and guard eval on the LLM")
     return parser
 
 
@@ -214,6 +268,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_ingest(args, settings)
         if args.command == "eval":
             return run_eval_command(settings)
+        if args.command == "ask":
+            return run_ask(args, settings)
+        if args.command == "eval-llm":
+            return run_llm_eval_command(settings)
         return run_search(args, settings)
     except IdpError as error:
         print(f"ERROR: {error}", file=sys.stderr)

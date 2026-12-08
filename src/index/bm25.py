@@ -24,8 +24,14 @@ def tokenize(text: str) -> list[str]:
     return TOKEN_PATTERN.findall(text.lower())
 
 
+def matches_value(stored: MetadataValue, wanted: MetadataValue | list[MetadataValue]) -> bool:
+    return stored in wanted if isinstance(wanted, list) else stored == wanted
+
+
 def matches_filter(metadata: dict[str, MetadataValue], where: MetadataFilter) -> bool:
-    return all(key in metadata and metadata[key] == value for key, value in where.items())
+    return all(
+        key in metadata and matches_value(metadata[key], value) for key, value in where.items()
+    )
 
 
 class BM25Index:
