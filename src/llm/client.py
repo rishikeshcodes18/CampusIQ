@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Generator
 from typing import Any, Literal
 
 import httpx
@@ -85,6 +86,39 @@ class OllamaClient:
             options=self.options,
         )
         return response.message.content or ""
+
+    def send_chat_stream(
+        self, messages: list[ChatMessage], response_format: dict[str, Any] | None
+    ) -> Generator[str]:
+        parts = self.client.chat(
+            model=self.model_name,
+            messages=[message.model_dump() for message in messages],
+            format=response_format,
+            options=self.options,
+            stream=True,
+        )
+        for part in parts:
+            yield part.message.content or ""
+
+    def chat_stream(
+        self, messages: list[ChatMessage], response_format: dict[str, Any] | None = None
+    ) -> Generator[str]:
+        started = False
+        try:
+            for piece in self.send_chat_stream(messages, response_format):
+                started = True
+                yield piece
+            return
+        except ollama.ResponseError as error:
+            if started:
+                raise LlmError(f"Ollama chat with {self.model_name} failed: {error}") from error
+            self.switch_to_spare(error)
+        except OLLAMA_FAILURES as error:
+            raise LlmError(f"Ollama chat with {self.model_name} failed: {error}") from error
+        try:
+            yield from self.send_chat_stream(messages, response_format)
+        except OLLAMA_FAILURES as error:
+            raise LlmError(f"Ollama chat with {self.model_name} failed: {error}") from error
 
     def chat(
         self, messages: list[ChatMessage], response_format: dict[str, Any] | None = None

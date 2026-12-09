@@ -104,8 +104,13 @@ def build_page_record(page_no: int, text: str, ocr_reasons: list[str]) -> PageRe
 
 def open_pdf(pdf_path: Path) -> pymupdf.Document:
     try:
-        document = pymupdf.open(pdf_path)
-    except (pymupdf.FileNotFoundError, pymupdf.FileDataError, pymupdf.EmptyFileError) as error:
+        document = pymupdf.open(stream=pdf_path.read_bytes(), filetype="pdf")
+    except (
+        FileNotFoundError,
+        pymupdf.FileNotFoundError,
+        pymupdf.FileDataError,
+        pymupdf.EmptyFileError,
+    ) as error:
         raise ExtractError(f"Cannot open PDF {pdf_path}: {error}") from error
     if document.needs_pass:
         document.close()

@@ -83,7 +83,18 @@ confidence:
 
 chat:
   history_turns: 3
+  follow_up_max_words: 3  # a message this short (e.g. "bcse202l"), or with a follow-up word, is rewritten from history
   step_tolerance: 0.01    # pass and grade math: a step result further than this from its expression is rejected
+
+rules:                    # rule extraction at ingest; the model reads each chunk and returns rows
+  doc_types: ["rules", "circular", "syllabus"]  # only these docs are read
+  rule_types: ["pass_mark", "weightage", "grade_cutoff", "exam_minimum", "attendance"]
+  prompt: >-
+    You read one chunk of a college document. List every academic rule the chunk states
+    for these rule types: {rule_types}. For each, give rule_type, exam_name (the exam or
+    component the rule is about, or null), value (the number exactly as written in the
+    chunk) and unit (for example percent, marks, or null). Copy value from the chunk
+    text. Never guess or compute. If the chunk states no such rule, return an empty list.
 
 auth:
   jwt_expiry_min: 120

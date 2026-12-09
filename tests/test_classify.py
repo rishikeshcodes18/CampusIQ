@@ -161,6 +161,13 @@ def test_title_decides_type_despite_other_words_in_body(
     assert not result.needs_review
 
 
+def test_malpractice_annexure_is_rules_not_pyq(courses: list[Course], settings: Settings) -> None:
+    title = "# Annexure 1: Nature of Malpractice versus Punishment"
+    body = "Action against students who indulge in examination malpractice in CAT / MT"
+    result = classify_document("1.pdf", [text_page(f"{title}\n{body}")], courses, settings)
+    assert result.doc_type == "rules"
+
+
 def test_body_keywords_used_when_title_has_none(courses: list[Course], settings: Settings) -> None:
     pages = [
         text_page("Sample College\n\nDuration: 3 hours\nMax Marks: 100\nAnswer all questions.")

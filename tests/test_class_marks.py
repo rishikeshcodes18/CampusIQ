@@ -93,7 +93,8 @@ class ClassLlm:
         if system == ROUTER_SYSTEM:
             return json.dumps(ROUTES[user])
         if "rewrite" in system:
-            return json.dumps({"question": user.rsplit("Latest message: ", 1)[-1]})
+            latest = user.rsplit("Latest message: ", 1)[-1]
+            return json.dumps({"stands_alone": True, "question": latest})
         if system == CLASS_SYSTEM:
             self.class_prompts.append(user)
             step = {"label": "Average", "expression": "(41 + 3 + 30) / 3", "result": "24.67"}

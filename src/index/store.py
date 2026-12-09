@@ -116,5 +116,10 @@ class ChromaStore:
             self.collection.delete(ids=stale_ids)
             logger.info("Deleted %d stale chunks of doc %s", len(stale_ids), doc_id)
 
+    def existing_chunk_ids(self, chunk_ids: list[str]) -> set[str]:
+        if not chunk_ids:
+            return set()
+        return set(self.collection.get(ids=chunk_ids, include=[])["ids"])
+
     def count(self) -> int:
         return self.collection.count()

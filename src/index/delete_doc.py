@@ -31,8 +31,8 @@ def delete_document_row(database: Database, doc_id: str) -> bool:
 def delete_document(
     doc_id: str, database: Database, store: ChromaStore, bm25: BM25Index
 ) -> DeleteResult:
-    document_deleted = delete_document_row(database, doc_id)
     chunks_deleted = store.delete_doc(doc_id)
+    document_deleted = delete_document_row(database, doc_id)
     bm25.rebuild()
     logger.info(
         "Deleted doc %s: %d chunks, document row %s", doc_id, chunks_deleted, document_deleted

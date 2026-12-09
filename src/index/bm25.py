@@ -34,42 +34,48 @@ def matches_filter(metadata: dict[str, MetadataValue], where: MetadataFilter) ->
     )
 
 
+class BM25Snapshot(BaseModel):
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    chunk_ids: list[str]
+    metadatas: list[dict[str, MetadataValue]]
+    index: BM25Okapi | None
+
+
 class BM25Index:
     def __init__(self, store: ChromaStore, settings: Settings) -> None:
         self.store = store
         self.k1 = settings.retrieve.bm25_k1
         self.b = settings.retrieve.bm25_b
         self.epsilon = settings.retrieve.bm25_epsilon
-        self.chunk_ids: list[str] = []
-        self.metadatas: list[dict[str, MetadataValue]] = []
-        self.index: BM25Okapi | None = None
+        self.snapshot = BM25Snapshot(chunk_ids=[], metadatas=[], index=None)
         self.rebuild()
 
     def rebuild(self) -> None:
         records = self.store.collection.get(include=["documents", "metadatas"])
-        self.chunk_ids = list(records["ids"])
-        self.metadatas = [dict(metadata or {}) for metadata in records["metadatas"] or []]
+        chunk_ids = list(records["ids"])
+        metadatas = [dict(metadata or {}) for metadata in records["metadatas"] or []]
         documents = records["documents"] or []
         corpus = [tokenize(document or "") for document in documents]
-        self.index = (
-            BM25Okapi(corpus, k1=self.k1, b=self.b, epsilon=self.epsilon) if corpus else None
-        )
-        logger.info("Built BM25 index with %d chunks", len(self.chunk_ids))
+        index = BM25Okapi(corpus, k1=self.k1, b=self.b, epsilon=self.epsilon) if corpus else None
+        self.snapshot = BM25Snapshot(chunk_ids=chunk_ids, metadatas=metadatas, index=index)
+        logger.info("Built BM25 index with %d chunks", len(chunk_ids))
 
     def count(self) -> int:
-        return len(self.chunk_ids)
+        return len(self.snapshot.chunk_ids)
 
     def search(self, query: str, top_k: int, where: MetadataFilter | None = None) -> list[BM25Hit]:
         query_tokens = tokenize(query)
-        if self.index is None or not query_tokens:
+        snapshot = self.snapshot
+        if snapshot.index is None or not query_tokens:
             return []
-        scores = self.index.get_scores(query_tokens)
-        term_counts = self.index.doc_freqs
+        scores = snapshot.index.get_scores(query_tokens)
+        term_counts = snapshot.index.doc_freqs
         candidates = [
-            (self.chunk_ids[position], float(scores[position]))
-            for position in range(len(self.chunk_ids))
+            (snapshot.chunk_ids[position], float(scores[position]))
+            for position in range(len(snapshot.chunk_ids))
             if any(token in term_counts[position] for token in query_tokens)
-            and matches_filter(self.metadatas[position], where or {})
+            and matches_filter(snapshot.metadatas[position], where or {})
         ]
         candidates.sort(key=lambda candidate: (-candidate[1], candidate[0]))
         return [

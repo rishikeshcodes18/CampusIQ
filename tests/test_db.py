@@ -113,11 +113,10 @@ def test_invalid_rows_are_rejected(
         database.connection.execute(sql, params)
 
 
-def test_old_rules_table_is_dropped(database: Database) -> None:
-    assert "rules" not in table_names(database)
-    database.connection.execute("CREATE TABLE rules (rule_id INTEGER PRIMARY KEY)")
+def test_rules_table_exists_and_survives_a_second_schema_run(database: Database) -> None:
+    assert "rules" in table_names(database)
     database.create_schema()
-    assert "rules" not in table_names(database)
+    assert "rules" in table_names(database)
 
 
 def count_departments(settings: Settings) -> int:

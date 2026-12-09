@@ -13,6 +13,7 @@ from src.llm.prompts import (
     NOT_YOUR_DATA,
     STUDENT_NOT_FOUND,
 )
+from src.rules.store import RuleRow, active_rules, list_rules
 
 logger = logging.getLogger(__name__)
 
@@ -243,3 +244,9 @@ def get_grades(
         grade=rows[0]["grade"],
         grade_points=rows[0]["grade_points"],
     )
+
+
+def get_rules(database: Database, course_code: str) -> list[RuleRow]:
+    code = course_code.strip().upper()
+    rows = [row for row in list_rules(database) if row.course_code in (None, code)]
+    return active_rules(rows)

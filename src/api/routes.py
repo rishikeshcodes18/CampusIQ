@@ -1,18 +1,25 @@
 import logging
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import partial
+from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.auth import INVALID_TOKEN, authenticate, create_access_token, decode_access_token
+from src.api.stream import NDJSON_MEDIA_TYPE, ndjson_events
 from src.config import Settings
 from src.data.db import Database
 from src.data.tools import Caller
-from src.errors import AuthError
+from src.errors import AuthError, StreamCancelledError
 from src.ingest.classify import DocType
+from src.ingest.pipeline import IngestTools
+from src.ingest.register import find_document
+from src.llm.answer_stream import AnswerSink
 from src.llm.ask import AskReply, AskServices, answer_question
 from src.llm.prompts import WarningKey
 from src.llm.rewrite import ChatHistory
@@ -30,6 +37,7 @@ class ApiState:
     jwt_secret: str
     ask_services: AskServices
     history: ChatHistory
+    ingest_tools: IngestTools | None = None
 
 
 class RequestModel(BaseModel):
@@ -57,6 +65,7 @@ class Citation(BaseModel):
     file_name: str | None
     page: int
     chunk_id: str
+    scanned: bool
 
 
 class AnswerResponse(BaseModel):
@@ -91,13 +100,14 @@ def current_caller(
     return decode_access_token(credentials.credentials, state.settings, state.jwt_secret)
 
 
-def answer_response(reply: AskReply) -> AnswerResponse:
+def answer_response(reply: AskReply, settings: Settings) -> AnswerResponse:
     chunk_citations = [
         Citation(
             doc_id=source.doc_id,
             file_name=source.file_name,
             page=source.page_start,
             chunk_id=source.chunk_id,
+            scanned=source.extract_conf < settings.confidence.ocr_warn_below,
         )
         for source in reply.sources
     ]
@@ -118,21 +128,66 @@ def login(body: LoginRequest, request: Request) -> TokenResponse:
     return TokenResponse(access_token=create_access_token(caller, state.settings, state.jwt_secret))
 
 
+def run_ask(
+    question: str, state: ApiState, caller: Caller, sink: AnswerSink | None = None
+) -> AnswerResponse:
+    turns = state.history.recent(caller.user_id)
+    with Database(state.settings) as database:
+        services = replace(state.ask_services, database=database, answer_sink=sink)
+        reply = answer_question(question, turns, date.today(), services, state.settings, caller)
+    if sink is not None and sink.cancelled():
+        raise StreamCancelledError("The reader left before the answer finished")
+    state.history.add(caller.user_id, question, reply.answer.text)
+    return answer_response(reply, state.settings)
+
+
 @router.post("/ask")
 def ask(
     body: AskRequest,
     request: Request,
     caller: Annotated[Caller, Depends(current_caller)],
 ) -> AnswerResponse:
-    state = api_state(request)
-    turns = state.history.recent(caller.user_id)
+    return run_ask(body.question, api_state(request), caller)
+
+
+@router.post("/ask/stream")
+def ask_stream(
+    body: AskRequest,
+    request: Request,
+    caller: Annotated[Caller, Depends(current_caller)],
+) -> StreamingResponse:
+    work = partial(run_ask, body.question, api_state(request), caller)
+    return StreamingResponse(ndjson_events(work), media_type=NDJSON_MEDIA_TYPE)
+
+
+DOCUMENT_NOT_FOUND = "Document not found"
+
+
+def find_document_file(state: ApiState, doc_id: str) -> Path | None:
     with Database(state.settings) as database:
-        services = replace(state.ask_services, database=database)
-        reply = answer_question(
-            body.question, turns, date.today(), services, state.settings, caller
-        )
-    state.history.add(caller.user_id, reply.question, reply.answer.text)
-    return answer_response(reply)
+        document = find_document(database, doc_id)
+    if document is None or Path(document.file_name).name != document.file_name:
+        return None
+    root = state.settings.paths.documents
+    direct = root / document.file_name
+    if direct.is_file():
+        return direct
+    return next(
+        (path for path in root.rglob("*") if path.is_file() and path.name == document.file_name),
+        None,
+    )
+
+
+@router.get("/docs/{doc_id}")
+def read_document(
+    doc_id: str,
+    request: Request,
+    caller: Annotated[Caller, Depends(current_caller)],
+) -> FileResponse:
+    path = find_document_file(api_state(request), doc_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=DOCUMENT_NOT_FOUND)
+    return FileResponse(path, media_type="application/pdf", content_disposition_type="inline")
 
 
 @router.post("/search")

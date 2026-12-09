@@ -52,3 +52,15 @@ class AccessDeniedError(IdpError):
 
 class AuthError(IdpError):
     pass
+
+
+class StreamCancelledError(IdpError):
+    pass
+
+
+class DocumentConflictError(IdpError):
+    pass
+
+
+class InvalidUploadError(IdpError):
+    pass

@@ -76,17 +76,44 @@ def load_courses(courses_path: Path) -> list[Course]:
     return courses
 
 
-def match_course_code(query: str, courses: list[Course], settings: Settings) -> str | None:
+def unique_near_code(compact_query: str, codes: list[str], settings: Settings) -> str | None:
+    matches = process.extract(
+        compact_query,
+        codes,
+        scorer=fuzz.ratio,
+        score_cutoff=settings.confidence.alias_fuzzy_min,
+        limit=2,
+    )
+    if not matches:
+        return None
+    if len(matches) > 1 and matches[1][1] == matches[0][1]:
+        logger.info(
+            "Code '%s' is as near to %s as to %s: no match",
+            compact_query,
+            matches[0][0],
+            matches[1][0],
+        )
+        return None
+    logger.info("Fuzzy code match '%s' -> '%s' (score %.1f)", compact_query, *matches[0][:2])
+    return matches[0][0]
+
+
+def match_course_code(
+    query: str, courses: list[Course], settings: Settings, fuzzy_codes: bool = False
+) -> str | None:
     normalized_query = normalize_name(query)
     if not normalized_query:
         return None
-    codes = {course.code for course in courses}
+    codes = sorted(course.code for course in courses)
     compact_query = compact_code(query)
     if compact_query in codes:
         return compact_query
     code_by_alias = alias_map(courses)
     if normalized_query in code_by_alias:
         return code_by_alias[normalized_query]
+    near_code = unique_near_code(compact_query, codes, settings) if fuzzy_codes else None
+    if near_code is not None:
+        return near_code
     query_is_lab = mentions_lab(normalized_query)
     same_kind_aliases = [alias for alias in code_by_alias if mentions_lab(alias) == query_is_lab]
     best_match = process.extractOne(

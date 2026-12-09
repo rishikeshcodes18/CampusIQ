@@ -14,8 +14,15 @@
 
 Roles in v1: student, admin.
 
-## Rules (v0.7 change)
-- There is no rules table. Pass marks, weightage, grade cutoffs and grading type are read from retrieved chunks each time a question needs them.
+## Rules table (v0.9)
+- `rules(rule_id, course_code nullable, rule_type, exam_name nullable, value, unit nullable, source_doc_id, source_chunk_id, page, ingested_at)`. `value` is the text as written in the chunk. A rule from a regulations or circular doc has no course_code; one from a course's syllabus has it.
+- Rows change only when ingest adds, changes or deletes a doc. The local model extracts them after chunking (see ingest.md). They go live at once. Deleting a doc deletes its rows (foreign key cascade).
+- Active row: for one course_code, rule_type and exam_name, the rows of the doc with the newest `ingested_at` win. Older rows stay in the table and are marked inactive by `rules-list`.
+- CLI `rules-list [--course CODE]` prints the rows.
+- Until M9.8 answers still read chunks, as below. From M9.8 the pass and grade prompt also gets the active rows.
+
+## Rules from chunks (v0.7)
+- Pass marks, weightage, grade cutoffs and grading type are read from retrieved chunks each time a question needs them.
 - Search scope for a pass or grade question: rules and circular docs, plus the syllabus doc of the asked course. The syllabus course page says whether the course is theory, lab or both.
 - The rule docs are searched with the question and with each of `retrieve.rule_queries`; the syllabus with the question and `retrieve.rule_syllabus_query`. Each search keeps `retrieve.rule_keep_per_query` chunks. Reason: "Will I pass X?" shares no words with the regulation text, so the reranker scores every rule chunk near 0 for it (M7.18 eval).
 - Two chunks give different values for the same rule: the chunk with the newer `ingested_at` wins.

@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 from src.config import Settings
 from src.data.db import Database
-from src.data.tools import Caller, DataTarget, target_student
+from src.data.tools import Caller, DataTarget, get_rules, target_student
 from src.errors import LlmError
 from src.ingest.classify import DocType
 from src.ingest.courses import Course
@@ -20,12 +20,14 @@ from src.llm.answer import (
     generate_answer,
     run_data_tools,
 )
+from src.llm.answer_stream import AnswerSink, answer_client
 from src.llm.class_answer import class_marks_answer, is_class_route
-from src.llm.pass_answer import calc_answer, needs_rules
+from src.llm.pass_answer import calc_answer, needs_rules, rule_chunk_ids
 from src.llm.prompts import ASK_WHICH_COURSE, NO_INFO
-from src.llm.rewrite import Turn, rewrite_question
+from src.llm.rewrite import Turn, confirmed_course, rewrite_question
 from src.llm.router import DATA_INTENTS, Intent, Route, data_tools, route_question
 from src.retrieve.search import SearchResult, SearchScope, SearchServices, search
+from src.rules.store import RuleRow
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,7 @@ class AskServices:
     client: ChatClient
     courses: list[Course]
     database: Database | None = None
+    answer_sink: AnswerSink | None = None
 
 
 class AskReply(BaseModel):
@@ -86,12 +89,19 @@ def search_query(full_question: str, route: Route) -> str:
     return full_question
 
 
-def cited_sources(answer: AnswerResult, chunks: list[SearchResult]) -> list[SearchResult]:
+def cited_sources(
+    answer: AnswerResult, chunks: list[SearchResult], rules: list[RuleRow] | None = None
+) -> list[SearchResult]:
     chunk_by_id = {chunk.chunk_id: chunk for chunk in chunks}
-    unknown_ids = [chunk_id for chunk_id in answer.cited_chunk_ids if chunk_id not in chunk_by_id]
+    rule_ids = set(rule_chunk_ids(rules or []))
+    unknown_ids = [
+        chunk_id
+        for chunk_id in answer.cited_chunk_ids
+        if chunk_id not in chunk_by_id and chunk_id not in rule_ids
+    ]
     if unknown_ids:
         raise LlmError(f"Answer cites chunks that were not supplied: {unknown_ids}")
-    return [chunk_by_id[chunk_id] for chunk_id in answer.cited_chunk_ids]
+    return [chunk_by_id[i] for i in answer.cited_chunk_ids if i in chunk_by_id]
 
 
 def rule_searches(
@@ -184,6 +194,23 @@ def early_reply(route: Route, data: list[DataResult]) -> AnswerResult | None:
     return None
 
 
+def route_follow_up(
+    question: str, turns: list[Turn], services: AskServices, settings: Settings
+) -> tuple[str, Route]:
+    confirmed = confirmed_course(question, turns)
+    if confirmed is None:
+        full_question = rewrite_question(question, turns, services.client, settings)
+        return full_question, route_question(
+            full_question, services.client, services.courses, settings
+        )
+    full_question = turns[-1].question
+    route = route_question(full_question, services.client, services.courses, settings)
+    if route.course_code == confirmed:
+        logger.info("Student confirmed %s: answering '%s'", confirmed, full_question)
+        route = route.model_copy(update={"reply": None})
+    return full_question, route
+
+
 def answer_question(
     question: str,
     turns: list[Turn],
@@ -192,8 +219,7 @@ def answer_question(
     settings: Settings,
     caller: Caller | None = None,
 ) -> AskReply:
-    full_question = rewrite_question(question, turns, services.client)
-    route = route_question(full_question, services.client, services.courses, settings)
+    full_question, route = route_follow_up(question, turns, services, settings)
     fixed = fixed_route_reply(route)
     if fixed is None and is_class_route(route):
         answer = class_marks_answer(
@@ -205,17 +231,22 @@ def answer_question(
     fixed = fixed or early_reply(route, data)
     if fixed is not None:
         return AskReply(question=full_question, route=route, answer=fixed, sources=[])
+    rules: list[RuleRow] = []
     if needs_rules(data) and route.course_code is not None:
         chunks = calc_chunks(full_question, route, route.course_code, settings, services)
-        answer = calc_answer(full_question, chunks, today, services.client, settings, data)
+        if services.database is not None:
+            rules = get_rules(services.database, route.course_code)
+        answer = calc_answer(full_question, chunks, today, services.client, settings, data, rules)
     else:
         chunks = search_route_chunks(full_question, route, settings, services)
+        concept_possible = concept_allowed(route) and not data
+        client = answer_client(services.client, services.answer_sink, concept_possible)
         answer = generate_answer(
-            full_question, chunks, today, services.client, settings, concept_allowed(route), data
+            full_question, chunks, today, client, settings, concept_allowed(route), data
         )
     return AskReply(
         question=full_question,
         route=route,
         answer=answer,
-        sources=cited_sources(answer, chunks),
+        sources=cited_sources(answer, chunks, rules),
     )

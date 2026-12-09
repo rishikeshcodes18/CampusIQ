@@ -47,6 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--doc-type", choices=doc_types)
     search_parser.add_argument("--course")
     search_parser.add_argument("--module", type=int)
+    rules_list = commands.add_parser("rules-list", help="Print the rules table")
+    rules_list.add_argument("--course")
     commands.add_parser("eval", help="Run the retrieval eval: Recall@k and MRR")
     ask_parser = commands.add_parser("ask", help="Answer a question; no question starts a chat")
     ask_parser.add_argument("question", nargs="?")

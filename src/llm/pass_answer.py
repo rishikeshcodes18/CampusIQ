@@ -38,6 +38,7 @@ from src.llm.step_check import (
     step_tolerance,
 )
 from src.retrieve.search import SearchResult
+from src.rules.store import RuleRow
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,11 @@ class LlmPassAnswer(LlmCalcAnswer):
         tolerance = step_tolerance(info)
         results = check_steps(self.steps, tolerance)
         if not close_to_any(self.total_so_far, results, tolerance):
-            raise ValueError(f"total_so_far {self.total_so_far} is not the result of any step")
+            raise ValueError(
+                f"total_so_far {self.total_so_far} is not the result of any step. Step results "
+                f"are {', '.join(str(result) for result in results)}. Add one step that sums the "
+                "scaled scores, and copy its result into total_so_far"
+            )
         if not close_to_any(self.pass_mark, expression_numbers(self.steps), tolerance):
             raise ValueError(f"pass_mark {self.pass_mark} is not used in any step")
         open_exams = (info.context or {})[OPEN_EXAMS]
@@ -214,10 +219,12 @@ def answered_result(
     data: list[DataResult],
 ) -> AnswerResult:
     cited_ids = list(dict.fromkeys(parsed.cited_chunk_ids))
+    chunk_ids = {chunk.chunk_id for chunk in chunks}
     return AnswerResult(
         text=text,
         cited_chunk_ids=cited_ids,
-        warnings=scan_warnings(cited_ids, chunks, settings) + data_caveats(data),
+        warnings=scan_warnings([i for i in cited_ids if i in chunk_ids], chunks, settings)
+        + data_caveats(data),
         answered=True,
         steps=steps,
     )
@@ -230,17 +237,20 @@ def model_calc_answer(
     client: ChatClient,
     settings: Settings,
     data: list[DataResult],
+    rules: list[RuleRow],
 ) -> AnswerResult:
-    if not chunks:
-        logger.info("No rule chunk found for a pass or grade question: RULE_MISSING")
+    if not chunks and not rules:
+        logger.info("No rule row or chunk found for a pass or grade question: RULE_MISSING")
         return fixed_reply(RULE_MISSING)
     facts = [prompt_facts(result) for result in fact_results(data)]
     marks_texts = list(
         dict.fromkeys(result.marks_text for result in data if result.marks_text is not None)
     )
     checked = pass_data(data)
-    messages = calc_messages(question, chunks, today, facts, marks_texts, checked is not None)
-    allowed_ids = [chunk.chunk_id for chunk in chunks]
+    messages = calc_messages(
+        question, chunks, today, facts, marks_texts, checked is not None, rules
+    )
+    allowed_ids = list(dict.fromkeys([*(c.chunk_id for c in chunks), *rule_chunk_ids(rules)]))
     answer_model = LlmCalcAnswer if checked is None else LlmPassAnswer
     context = {
         STEP_TOLERANCE: settings.chat.step_tolerance,
@@ -259,6 +269,10 @@ def model_calc_answer(
     return answered_result(text, parsed.steps, parsed, chunks, settings, data)
 
 
+def rule_chunk_ids(rules: list[RuleRow]) -> list[str]:
+    return [row.source_chunk_id for row in rules]
+
+
 def calc_answer(
     question: str,
     chunks: list[SearchResult],
@@ -266,8 +280,9 @@ def calc_answer(
     client: ChatClient,
     settings: Settings,
     data: list[DataResult],
+    rules: list[RuleRow] | None = None,
 ) -> AnswerResult:
-    result = model_calc_answer(question, chunks, today, client, settings, data)
+    result = model_calc_answer(question, chunks, today, client, settings, data, rules or [])
     replies = replies_without_facts(data)
     if not replies:
         return result

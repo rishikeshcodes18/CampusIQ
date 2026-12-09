@@ -81,15 +81,18 @@ class FakeOllama:
 
     def __init__(self, settings: Settings) -> None:
         self.calls: list[str] = []
+        self.rules_prompt_start = settings.rules.prompt[:20]
 
     def chat(
         self, messages: list[ChatMessage], response_format: dict[str, Any] | None = None
     ) -> str:
         system, user = messages[0].content, messages[-1].content
+        if system.startswith(self.rules_prompt_start):
+            return json.dumps({"rules": []})
         if system == REWRITE_SYSTEM:
             self.calls.append("rewrite")
             latest = user.split("Latest message: ")[-1]
-            return json.dumps({"question": REWRITES.get(latest, latest)})
+            return json.dumps({"stands_alone": False, "question": REWRITES.get(latest, latest)})
         if system == ROUTER_SYSTEM:
             self.calls.append("route")
             return json.dumps(ROUTES[user])

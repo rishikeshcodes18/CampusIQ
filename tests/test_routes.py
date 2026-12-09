@@ -10,11 +10,14 @@ from fastapi.testclient import TestClient
 
 from src.api.auth import create_access_token, create_user
 from src.api.main import create_app
+from src.api.messages import LLM_UNAVAILABLE
 from src.api.routes import ApiState
 from src.config import Settings, load_settings
 from src.data.db import Database
 from src.data.tools import Caller
+from src.errors import LlmError
 from src.ingest.courses import load_courses
+from src.llm import ask as ask_module
 from src.llm.ask import AskServices
 from src.llm.client import ChatMessage
 from src.llm.rewrite import ChatHistory
@@ -44,6 +47,13 @@ INSERT INTO marks VALUES ('S003', 2, 1, 0);
 
 ROUTES: dict[str, dict[str, Any]] = {
     "What are my marks in OS?": {"intents": ["marks"], "course": "OS", "module_no": None},
+    "What is the pass mark?": {"intents": ["rules"], "course": None, "module_no": None},
+    "What is deadlock in OS?": {"intents": ["syllabus"], "course": "OS", "module_no": None},
+    "What are my marks in BACSE303L?": {
+        "intents": ["marks"],
+        "course": "BACSE303L",
+        "module_no": None,
+    },
 }
 STUDENT_A_SCORES = ('"score": 41.0', '"score": 37.0')
 STUDENT_B_SCORES = ('"score": 3.0', '"score": 0.0')
@@ -52,6 +62,8 @@ STUDENT_B_SCORES = ('"score": 3.0', '"score": 0.0')
 class FakeLlm:
     def __init__(self) -> None:
         self.answer_prompts: list[str] = []
+        self.answer_replies: list[dict[str, Any]] = []
+        self.rewrite_to: str | None = None
 
     def chat(
         self, messages: list[ChatMessage], response_format: dict[str, Any] | None = None
@@ -60,9 +72,18 @@ class FakeLlm:
         if system == ROUTER_SYSTEM:
             return json.dumps(ROUTES[user])
         if messages[0].role == "system" and "rewrite" in system:
-            return json.dumps({"question": user.rsplit("Latest message: ", 1)[-1]})
+            latest = user.rsplit("Latest message: ", 1)[-1]
+            return json.dumps({"stands_alone": False, "question": self.rewrite_to or latest})
         self.answer_prompts.append(user)
+        if self.answer_replies:
+            return json.dumps(self.answer_replies.pop(0))
         return json.dumps({"answer": "Here are your marks.", "cited_chunk_ids": []})
+
+    def chat_stream(
+        self, messages: list[ChatMessage], response_format: dict[str, Any] | None = None
+    ) -> Iterator[str]:
+        reply = self.chat(messages, response_format)
+        yield from (reply[start : start + 4] for start in range(0, len(reply), 4))
 
 
 def search_hit() -> SearchResult:
@@ -198,3 +219,122 @@ def test_history_is_kept_per_user(client: TestClient, llm: FakeLlm) -> None:
     prompt = llm.answer_prompts[-1]
     assert all(score in prompt for score in STUDENT_B_SCORES)
     assert not any(score in prompt for score in STUDENT_A_SCORES)
+
+
+def test_history_keeps_typed_question_not_rewrite(client: TestClient, llm: FakeLlm) -> None:
+    alice = login(client, "u_alice", "alice-pass")
+    ask(client, alice, {"question": "What are my marks in OS?"})
+    llm.rewrite_to = "What are my marks in OS?"
+    response = ask(client, alice, {"question": "and in that course?"})
+    assert response.json()["intents"] == ["marks"]
+    history = cast(ApiState, client.app.state.api).history
+    assert history.recent("u_alice")[-1].question == "and in that course?"
+
+
+def test_yes_to_did_you_mean_answers_the_first_question(client: TestClient, llm: FakeLlm) -> None:
+    alice = login(client, "u_alice", "alice-pass")
+    asked = ask(client, alice, {"question": "What are my marks in BACSE303L?"})
+    assert asked.json()["answer"] == "Did you mean Operating Systems (BCSE303L)?"
+    answered = ask(client, alice, {"question": "yes"})
+    assert answered.json()["answer"] == "Here are your marks."
+    assert answered.json()["intents"] == ["marks"]
+    assert all(score in llm.answer_prompts[-1] for score in STUDENT_A_SCORES)
+
+
+def ask_stream_events(
+    client: TestClient, headers: dict[str, str], question: str
+) -> list[dict[str, Any]]:
+    response = client.post("/ask/stream", json={"question": question}, headers=headers)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_stream_sends_answer_text_before_done(client: TestClient, llm: FakeLlm) -> None:
+    alice = login(client, "u_alice", "alice-pass")
+    events = ask_stream_events(client, alice, "What are my marks in OS?")
+    types = [event["type"] for event in events]
+    assert types.count("delta") > 1
+    assert types[-1] == "done"
+    assert set(types[:-1]) == {"delta"}
+    streamed = "".join(event["text"] for event in events if event["type"] == "delta")
+    assert streamed == "Here are your marks."
+    done = events[-1]["answer"]
+    assert done["answer"] == "Here are your marks."
+    assert done["intents"] == ["marks"]
+    assert all(score in llm.answer_prompts[-1] for score in STUDENT_A_SCORES)
+    history = cast(ApiState, client.app.state.api).history
+    assert len(history.recent("u_alice")) == 1
+
+
+def test_stream_llm_failure_gives_error_event(
+    client: TestClient, llm: FakeLlm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failing_chat(*args: Any, **kwargs: Any) -> str:
+        raise LlmError("Ollama at C:/secret/path failed")
+
+    monkeypatch.setattr(llm, "chat", failing_chat)
+    events = ask_stream_events(
+        client, login(client, "u_alice", "alice-pass"), "What are my marks in OS?"
+    )
+    assert events == [{"type": "error", "message": LLM_UNAVAILABLE}]
+
+
+def test_stream_without_token_is_401(client: TestClient) -> None:
+    response = client.post("/ask/stream", json={"question": "What are my marks in OS?"})
+    assert response.status_code == 401
+
+
+def test_stream_rejected_reply_resets_then_streams_checked_answer(
+    client: TestClient, llm: FakeLlm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ask_module, "search", lambda *args: [search_hit()])
+    llm.answer_replies = [
+        {"answer": "Unchecked draft.", "cited_chunk_ids": ["not-supplied"]},
+        {"answer": "You pass with 50 total.", "cited_chunk_ids": ["reg-pass"]},
+    ]
+    events = ask_stream_events(
+        client, login(client, "u_alice", "alice-pass"), "What is the pass mark?"
+    )
+    types = [event["type"] for event in events]
+    reset_at = types.index("reset")
+    assert set(types[:reset_at]) == set(types[reset_at + 1 : -1]) == {"delta"}
+    assert types[-1] == "done"
+    texts = [event.get("text", "") for event in events]
+    assert "".join(texts[:reset_at]) == "Unchecked draft."
+    assert "".join(texts[reset_at + 1 : -1]) == "You pass with 50 total."
+    done = events[-1]["answer"]
+    assert done["answer"] == "You pass with 50 total."
+    assert done["citations"] == [
+        {
+            "doc_id": "reg",
+            "file_name": "regulations.pdf",
+            "page": 5,
+            "chunk_id": "reg-pass",
+            "scanned": False,
+        }
+    ]
+
+
+def test_stream_concept_question_sends_only_the_location(
+    client: TestClient, llm: FakeLlm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ask_module, "search", lambda *args: [search_hit()])
+    explanation = "Deadlock is when processes wait on each other forever."
+    llm.answer_replies = [
+        {"answer": explanation, "cited_chunk_ids": ["reg-pass"], "concept_question": True}
+    ]
+    events = ask_stream_events(
+        client, login(client, "u_alice", "alice-pass"), "What is deadlock in OS?"
+    )
+    assert [event["type"] for event in events] == ["done"]
+    assert explanation not in json.dumps(events)
+    assert "regulations.pdf, page 5" in events[0]["answer"]["answer"]
+
+
+def test_stream_invalid_body_is_422_before_streaming(client: TestClient) -> None:
+    headers = login(client, "u_alice", "alice-pass")
+    for body in ({"question": ""}, {"question": "x", "student_id": "S003"}):
+        response = client.post("/ask/stream", json=body, headers=headers)
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Invalid request"}

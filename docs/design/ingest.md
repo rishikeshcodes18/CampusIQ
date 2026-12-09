@@ -1,6 +1,6 @@
 # Ingest design
 
-Flow: PDF, page check, text or OCR, markdown, classify, chunk, embed and index. Rules docs also go to the rule extractor (v0.7).
+Flow: PDF, page check, text or OCR, markdown, classify, chunk, embed and index. Docs of the `rules.doc_types` types also go to the rule extractor (v0.9).
 
 ## Page check
 - Extract each page with pymupdf4llm to markdown.
@@ -19,7 +19,7 @@ Flow: PDF, page check, text or OCR, markdown, classify, chunk, embed and index. 
 
 ## Courses and aliases
 - `courses` table: code (primary key), name, aliases (JSON list), credits, grading_type (absolute or relative), course_type (theory, lab, project).
-- Match order: exact code, exact alias in lowercase, rapidfuzz score at or above `confidence.alias_fuzzy_min`. No match returns None.
+- Match order: exact code, exact alias in lowercase, fuzzy code (router only), fuzzy alias of the same kind (lab or theory). Fuzzy means a rapidfuzz score at or above `confidence.alias_fuzzy_min`. A fuzzy code tied between two codes returns None. Ingest matches heading codes exactly. No match returns None.
 
 ## Classifier
 - doc_type is one of: rules, syllabus, calendar, pyq, circular.
@@ -51,3 +51,11 @@ doc_id, file_name, file_hash, doc_type, course_code, effective_date, is_latest, 
 ## Re-ingest
 - Same file hash: skip. `ingested_at` stays.
 - Changed hash: delete the old doc's chunks and BM25 entries, then ingest again with a new `ingested_at`.
+
+## Rule extraction (v0.9)
+- Runs after chunking, for docs whose doc_type is in `rules.doc_types`. The local model reads each chunk of the doc with the prompt `rules.prompt` and returns rows: rule_type, exam_name, value, unit.
+- `rules.rule_types` lists the allowed rule types (pass_mark, weightage, grade_cutoff, exam_minimum, attendance). A row with another type is dropped.
+- Code sets course_code from the doc and takes source_chunk_id, page (the chunk's page_start) and ingested_at from the chunk. The model does not choose them.
+- Code drops a row whose value text is not in its chunk text (whitespace ignored) or whose chunk_id is not in Chroma.
+- The rows of a changed doc are deleted and extracted again. An unchanged doc is skipped and the model is not called. No model reachable: the doc is ingested without rule rows and a warning is logged. A model error during extraction fails the ingest of that doc, and the next ingest retries it.
+- Two docs for one course and rule: the newer `ingested_at` is active (data-and-rules.md).

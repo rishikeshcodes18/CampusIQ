@@ -22,6 +22,11 @@ DOC_TYPE_KEYWORDS: dict[str, list[str]] = {
         "eligibility",
         "grading system",
         "rules",
+        "malpractice",
+        "punishment",
+        "code of conduct",
+        "misconduct",
+        "unfair means",
     ],
     "syllabus": [
         "syllabus",

@@ -89,7 +89,7 @@ def test_delete_removes_chunks_bm25_entries_and_document_row(
     assert chunk_ids_of(store, "circular_2025") == []
     assert document_count(database, "circular_2025") == 0
     assert bm25.count() == store.count() == 2
-    assert all(metadata["doc_id"] != "circular_2025" for metadata in bm25.metadatas)
+    assert all(metadata["doc_id"] != "circular_2025" for metadata in bm25.snapshot.metadatas)
     assert {hit.chunk_id for hit in bm25.search("revised pass mark", top_k=5)} <= {"r1", "r2"}
     assert sorted(chunk_ids_of(store, "regs_2023")) == ["r1", "r2"]
     assert document_count(database, "regs_2023") == 1

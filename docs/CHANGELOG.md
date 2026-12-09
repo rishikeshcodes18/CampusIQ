@@ -84,3 +84,24 @@ Known limits:
 - "Newer" means ingested later, not issued later.
 - Student data is fake seed data. No attendance.
 - English only, one user, one laptop, one course per doc.
+
+## v0.9 (2026-12-09): user interface, admin and rules table
+
+Modules: M9.1 React setup and login, M9.2 streaming chat, M9.3 citation PDF viewer and scan badge, M9.4 admin upload and confirm doc_type, M9.5 admin replace and delete doc, M9.6 UI warnings (multi-course doc, embedding model mismatch), M9.7 rules table filled at ingest (hard rule 2 reversed), M9.8 answers use the rules table (`get_rules`, authoritative rows in the pass and grade prompt).
+
+Retrieval eval (saved as eval/results/v0.9.json):
+- Recall@5: 1.000
+- MRR: 0.950
+- Pass: 20 of 20 found in the top 5
+
+Tests: 585 passed.
+
+Not re-run for v0.9: the LLM router and guard eval and the data eval (they need the local model). Math accuracy with rule rows is unmeasured.
+
+Known limits:
+- A row's source chunk that was cited but not retrieved gives no entry in `sources`, so the citation viewer cannot open it.
+- The model naming the row's source in its answer text depends on the prompt; only mocked tests cover it.
+- The full browser demo flow (student and admin) was not checked in this milestone run.
+- "Newer" means ingested later, not issued later.
+- Student data is fake seed data. No attendance.
+- English only, one user, one laptop, one course per doc.

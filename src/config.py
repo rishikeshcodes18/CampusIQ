@@ -121,7 +121,14 @@ class ConfidenceConfig(StrictModel):
 
 class ChatConfig(StrictModel):
     history_turns: Annotated[int, Field(ge=0)]
+    follow_up_max_words: Annotated[int, Field(ge=0)]
     step_tolerance: Annotated[float, Field(ge=0.0)]
+
+
+class RulesConfig(StrictModel):
+    doc_types: list[Annotated[str, Field(min_length=1)]]
+    rule_types: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1)
+    prompt: str = Field(min_length=1)
 
 
 class AuthConfig(StrictModel):
@@ -146,6 +153,7 @@ class Settings(StrictModel):
     retrieve: RetrieveConfig
     confidence: ConfidenceConfig
     chat: ChatConfig
+    rules: RulesConfig
     auth: AuthConfig
     eval: EvalConfig
 

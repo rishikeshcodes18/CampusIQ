@@ -3,7 +3,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SCANNED_FOLDERS = ["src", "tests", "eval"]
-DROPPED_MODULES = ("src.rules", "src.data.calc")
+DROPPED_MODULES = ("src.data.calc",)
 
 
 def imported_modules(path: Path) -> set[str]:
@@ -32,10 +32,9 @@ def test_no_import_of_dropped_rules_engine() -> None:
 
 
 def test_dropped_files_are_gone() -> None:
-    assert not (PROJECT_ROOT / "src" / "rules").exists()
     assert not (PROJECT_ROOT / "src" / "data" / "calc.py").exists()
 
 
-def test_schema_has_no_rules_table() -> None:
+def test_schema_has_rules_table_again() -> None:
     schema = (PROJECT_ROOT / "src" / "data" / "schema.sql").read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS rules" not in schema
+    assert "CREATE TABLE IF NOT EXISTS rules" in schema

@@ -46,7 +46,9 @@ def test_alias_name_and_code_give_same_code(
     assert match_course_code(query, courses, settings) == "BCSE303L"
 
 
-@pytest.mark.parametrize("query", ["Quantum Basket Weaving", "Data Structures", "XYZ", "", "   "])
+@pytest.mark.parametrize(
+    "query", ["Quantum Basket Weaving", "Data Structures", "XYZ", "BCSE999L", "", "   "]
+)
 def test_unknown_name_gives_none(query: str, courses: list[Course], settings: Settings) -> None:
     assert match_course_code(query, courses, settings) is None
 
@@ -65,6 +67,23 @@ def test_case_spacing_and_typos_match(
     query: str, expected_code: str, courses: list[Course], settings: Settings
 ) -> None:
     assert match_course_code(query, courses, settings) == expected_code
+
+
+@pytest.mark.parametrize(
+    ("query", "expected_code"), [("bacse303l", "BCSE303L"), ("BCSE302LL", "BCSE302L")]
+)
+def test_code_typo_matches_only_with_fuzzy_codes(
+    query: str, expected_code: str, courses: list[Course], settings: Settings
+) -> None:
+    assert match_course_code(query, courses, settings, fuzzy_codes=True) == expected_code
+    assert match_course_code(query, courses, settings) is None
+
+
+@pytest.mark.parametrize("query", ["BCSE303", "BCSE30L", "BCSE999L"])
+def test_code_tie_or_far_code_gives_none(
+    query: str, courses: list[Course], settings: Settings
+) -> None:
+    assert match_course_code(query, courses, settings, fuzzy_codes=True) is None
 
 
 @pytest.mark.parametrize("query", ["BCSE 303L", "bcse-303l", " BCSE 303 L "])

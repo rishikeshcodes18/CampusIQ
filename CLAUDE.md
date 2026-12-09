@@ -3,7 +3,7 @@
 Local-first RAG assistant for college docs plus student marks and grades. Runs on one Windows laptop. Free, open-source tools only. Math check in eval: Claude Code reads the saved LLM answers and the seed data in the session and redoes the math. No API key. The app never calls Claude.
 
 ## Current milestone
-v0.9. Module list and checks: docs/MILESTONES.md.
+v1.0. Module list and checks: docs/MILESTONES.md.
 
 ## Workflow
 - One module per request. Sonnet (effort medium) builds with `/build-module <ID>`.
@@ -20,7 +20,7 @@ Read only the doc for the area you are changing.
 
 ## Hard rules
 1. No model names, thresholds or paths in code. Read them from config.yaml.
-2. Pass marks, weightage and grade cutoffs are read from retrieved doc chunks at question time. Never store them in a table. Never hard-code them. Never put them in config.
+2. Pass marks, weightage and grade cutoffs are extracted from doc chunks at ingest by the local model into the `rules` table (v0.9). Every row carries its source chunk_id and page, and code drops a row whose value is not in that chunk. Never hard-code them. Never put them in config.
 3. The LLM does the math on the marks and the retrieved rules, and shows each step. It never guesses a missing rule. Python formats the data for it (NULL vs 0).
 4. The LLM never writes SQL. It calls fixed tools in src/data/tools.py. A student's student_id comes from the JWT. Only an admin may name a student_id; code checks it exists.
 5. Filter by scope before search.
@@ -61,6 +61,8 @@ python -m src.cli ingest documents/
 python -m src.cli search "query"
 uvicorn src.api.main:app --reload        v0.7+
 ollama pull <models.llm in config.yaml>
+cd frontend; npm install; npm test        v0.9 UI tests
+cd frontend; npm run dev                 v0.9 UI, proxies /api to the API
 ```
 Use PowerShell syntax only. Use the built-in file search tools, not shell grep.
 
@@ -73,6 +75,7 @@ src/          config.py, errors.py, cli.py
   retrieve/   search, fuse, rerank
   llm/        client, router, answer, rewrite, prompts     v0.5
   data/       schema.sql, db, tools, seed_sql              v0.7
+  rules/      extract, store                               v0.9
   api/        main, auth, routes                           v0.7
 frontend/     React app                                    v0.9
 tests/        test_<module>.py, fixtures/

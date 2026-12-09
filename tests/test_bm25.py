@@ -149,7 +149,7 @@ def test_bm25_parameters_come_from_config(settings: Settings) -> None:
         update={"bm25_k1": 1.2, "bm25_b": 0.5, "bm25_epsilon": 0.1}
     )
     tuned = settings.model_copy(update={"retrieve": retrieve})
-    index = BM25Index(fill_store(tuned, CHUNKS), tuned).index
+    index = BM25Index(fill_store(tuned, CHUNKS), tuned).snapshot.index
     assert index is not None
     assert (index.k1, index.b, index.epsilon) == (1.2, 0.5, 0.1)
 

@@ -188,7 +188,11 @@ def route_question(
             intents=[], course_code=None, module_no=None, needs_data=False, reply=CANT_ANSWER
         )
     intents = one_student_intents(list(dict.fromkeys(parsed.intents)), parsed.student_id)
-    course_code = match_course_code(parsed.course, courses, settings) if parsed.course else None
+    course_code = (
+        match_course_code(parsed.course, courses, settings, fuzzy_codes=True)
+        if parsed.course
+        else None
+    )
     return Route(
         intents=intents,
         course_code=course_code,

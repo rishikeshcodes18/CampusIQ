@@ -28,9 +28,14 @@
 - `rule_found` false: code replaces the answer with RULE_MISSING. `grading_type` relative on a grade prediction: RELATIVE_GRADE, plus the pass check.
 - Guard: a grade prediction for a course whose `courses.grading_type` is `relative` gets RELATIVE_GRADE from code, before any LLM call. A pass check in the same question still runs. This stops a "both cases" answer from predicting a grade for a course the table marks relative.
 
+- Rules table (v0.9, M9.8): pass and grade prompts get the active rule rows of the course (and general rows) from `get_rules(course_code)`, labelled authoritative, with page and source chunk_id. A row outranks a chunk that differs and the answer names the source. A row's chunk_id passes the citation check. No row: chunks are used. Neither: RULE_MISSING. A cited row chunk that was not retrieved gives no entry in `sources`.
+
 ## Follow-ups
 - Keep the last `chat.history_turns` turns per user. Never share history between users.
-- Rewrite a follow-up into a full question before routing.
+- History stores the question as the student typed it, not the rewrite. A rewrite mistake (such as a copied typo) cannot spread to later turns. Context reaches back only `chat.history_turns` turns.
+- Rewrite a follow-up into a full question before routing. Only a message that looks like a follow-up goes to the LLM: at most `chat.follow_up_max_words` words, or a follow-up word ("it", "that", "the course", "too", "what about", a leading "and" or "no" and so on). Any other message is used as typed.
+- The rewrite reply has `stands_alone`. True: the message is used as typed, so an unrelated earlier turn is never merged in.
+- "yes" (or ok, sure, correct) right after "Did you mean NAME (CODE)?" re-asks the earlier question with CODE confirmed. No rewrite, and no second ask-back.
 
 ## Fixed replies
 Use these exact strings. The LLM never writes them.

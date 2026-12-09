@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from src.llm.client import ChatMessage
 from src.retrieve.search import SearchResult
+from src.rules.store import RuleRow
 
 OUT_OF_SCOPE = (
     "I answer questions about courses, college rules, the academic calendar, PYQs, "
@@ -78,6 +79,10 @@ CALC_RULES = (
     "or a number that is not in the chunks.\n"
     "Chunks are listed newest first with their ingested date. When two chunks disagree, "
     "use the newer one and cite it.\n"
+    "Rule rows, when present, are authoritative: they were read from the college documents "
+    "and carry the page and chunk_id of their source. When a row and a chunk give different "
+    "values for the same rule, use the row. Name the source used (document page) in answer, "
+    "and cite the row's chunk_id. A rule with no row may come from the chunks.\n"
     "Marks lines: 'not held yet' means the exam has not happened, it is not zero. "
     "'(scored zero)' means the student scored 0. 'cancelled' means the exam was cancelled.\n"
     "Computed results, when present, hold recorded grades from the student records. State "
@@ -198,7 +203,8 @@ CLASS_SYSTEM = (
 
 CITATION_RETRY = (
     "Your last reply was rejected: {reason}. "
-    "Reply again with JSON only. Cite only these chunk_ids: {allowed_ids}."
+    "Reply again with the full JSON only, fix every steps and total field the reason names, "
+    "and cite the chunk_id of each chunk you used. Cite only these chunk_ids: {allowed_ids}."
 )
 
 
@@ -228,18 +234,36 @@ def marks_block(marks_texts: list[str]) -> str:
     return "\n\nStudent marks:\n" + "\n\n".join(marks_texts)
 
 
+def rule_line(row: RuleRow) -> str:
+    unit = f" {row.unit}" if row.unit else ""
+    exam = row.exam_name or "-"
+    scope = row.course_code or "all courses"
+    return (
+        f"- {row.rule_type} | exam: {exam} | value: {row.value}{unit} | applies to: {scope} | "
+        f"page {row.page} | chunk_id {row.source_chunk_id!r} | ingested {row.ingested_at}"
+    )
+
+
+def rules_block(rules: list[RuleRow]) -> str:
+    if not rules:
+        return ""
+    return "\n\nRule rows (authoritative):\n" + "\n".join(rule_line(row) for row in rules)
+
+
 def answer_user_prompt(
     question: str,
     chunks: list[SearchResult],
     today: date,
     facts: list[dict[str, Any]],
     marks_texts: list[str] | None = None,
+    rules: list[RuleRow] | None = None,
 ) -> str:
     chunk_block = "\n\n".join(format_chunk(chunk) for chunk in newest_first(chunks)) or "none"
     data_block = f"\n\nComputed results:\n{json.dumps(facts, indent=1)}" if facts else ""
     return (
         f"Today's date: {today.isoformat()}\n\nChunks:\n{chunk_block}"
-        f"{marks_block(marks_texts or [])}{data_block}\n\nQuestion: {question}"
+        f"{rules_block(rules or [])}{marks_block(marks_texts or [])}{data_block}"
+        f"\n\nQuestion: {question}"
     )
 
 
@@ -250,8 +274,9 @@ def calc_messages(
     facts: list[dict[str, Any]],
     marks_texts: list[str],
     pass_question: bool,
+    rules: list[RuleRow] | None = None,
 ) -> list[ChatMessage]:
-    user = answer_user_prompt(question, chunks, today, facts, marks_texts)
+    user = answer_user_prompt(question, chunks, today, facts, marks_texts, rules)
     return [
         ChatMessage(role="system", content=PASS_SYSTEM if pass_question else CALC_SYSTEM),
         ChatMessage(role="user", content=user),

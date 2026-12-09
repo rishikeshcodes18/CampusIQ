@@ -9,6 +9,7 @@ from src import cli
 from src.config import Settings, load_settings
 from src.errors import IdpError, IndexStoreError
 from src.index.bm25 import tokenize
+from src.ingest import pipeline
 from src.ingest.ocr import OcrLine
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -242,7 +243,7 @@ def write_scanned_pdf(pdf_path: Path) -> None:
 def test_scanned_page_goes_through_ocr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(cli, "PaddleLineReader", FakeOcrReader)
+    monkeypatch.setattr(pipeline, "PaddleLineReader", FakeOcrReader)
     config_path = write_config(tmp_path)
     pdf_path = tmp_path / "fee_circular.pdf"
     write_scanned_pdf(pdf_path)

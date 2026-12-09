@@ -83,6 +83,20 @@ CREATE TABLE IF NOT EXISTS documents (
     ingested_at TEXT NOT NULL
 );
 
-DROP TABLE IF EXISTS rules;
+CREATE TABLE IF NOT EXISTS rules (
+    rule_id INTEGER PRIMARY KEY,
+    course_code TEXT,
+    rule_type TEXT NOT NULL,
+    exam_name TEXT,
+    value TEXT NOT NULL,
+    unit TEXT,
+    source_doc_id TEXT NOT NULL REFERENCES documents(doc_id) ON DELETE CASCADE,
+    source_chunk_id TEXT NOT NULL,
+    page INTEGER NOT NULL,
+    ingested_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rules_doc ON rules (source_doc_id);
+CREATE INDEX IF NOT EXISTS idx_rules_course ON rules (course_code);
 
 CREATE INDEX IF NOT EXISTS idx_marks_student ON marks (student_id);

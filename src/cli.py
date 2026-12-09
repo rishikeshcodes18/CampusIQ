@@ -2,7 +2,7 @@ import argparse
 import getpass
 import logging
 import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -32,100 +32,34 @@ from src.errors import IdpError, IndexStoreError, LlmError
 from src.index.bm25 import BM25Index
 from src.index.embed import Embedder
 from src.index.store import ChromaStore
-from src.ingest.chunk import TokenCounter, chunk_document, load_token_counter
-from src.ingest.classify import DocClassification, DocType, classify_document
-from src.ingest.courses import Course, load_courses
-from src.ingest.extract import PageRecord, extract_pages
-from src.ingest.ocr import LineReader, PaddleLineReader, ocr_flagged_pages
-from src.ingest.register import (
-    DocumentRow,
-    choose_ingested_at,
-    file_sha256,
-    find_document,
-    is_unchanged,
-    save_document,
-    stamp_chunks,
-)
+from src.ingest.chunk import load_token_counter
+from src.ingest.courses import load_courses
+from src.ingest.pipeline import IngestOutcome, IngestTools, ingest_pdf
 from src.llm.ask import AskServices, answer_question
 from src.llm.client import OllamaClient
 from src.llm.rewrite import ChatHistory
 from src.retrieve.rerank import Reranker
 from src.retrieve.search import SearchScope, SearchServices, search
+from src.rules.store import active_flags, list_rules
 
 logger = logging.getLogger(__name__)
 
 CLI_USER = "cli"
 
 
-@dataclass
-class IngestTools:
-    settings: Settings
-    database: Database
-    store: ChromaStore
-    embedder: Embedder
-    count_tokens: TokenCounter
-    courses: list[Course]
-    llm_client: OllamaClient | None = None
-    ocr_reader: LineReader | None = field(default=None)
-
-    def reader(self) -> LineReader:
-        if self.ocr_reader is None:
-            self.ocr_reader = PaddleLineReader(self.settings)
-        return self.ocr_reader
-
-
-def classify_pdf(
-    pdf_path: Path, pages: list[PageRecord], tools: IngestTools, doc_type: DocType | None
-) -> DocClassification:
-    try:
-        classification = classify_document(
-            pdf_path.name, pages, tools.courses, tools.settings, doc_type, tools.llm_client
-        )
-    except LlmError as error:
-        print(f"  WARNING {pdf_path.name}: classifier LLM failed, using keywords: {error}")
-        classification = classify_document(
-            pdf_path.name, pages, tools.courses, tools.settings, doc_type
-        )
+def print_outcome(outcome: IngestOutcome) -> None:
+    if outcome.skipped or outcome.classification is None:
+        print(f"  {outcome.file_name}: unchanged, skipped")
+        return
+    classification = outcome.classification
     for warning in classification.warnings:
-        print(f"  WARNING {pdf_path.name}: {warning}")
+        print(f"  WARNING {outcome.file_name}: {warning}")
     if classification.needs_review:
-        print(f"  REVIEW {pdf_path.name}: doc_type {classification.doc_type} is uncertain")
-    return classification
-
-
-def ingest_pdf(pdf_path: Path, tools: IngestTools, doc_type: DocType | None) -> int:
-    settings = tools.settings
-    doc_id = pdf_path.stem
-    file_hash = file_sha256(pdf_path)
-    existing = find_document(tools.database, doc_id)
-    if is_unchanged(existing, file_hash, doc_type) and tools.store.has_doc(doc_id):
-        print(f"  {pdf_path.name}: unchanged, skipped")
-        return 0
-    pages = extract_pages(pdf_path, settings)
-    if any(page.needs_ocr for page in pages):
-        pages = ocr_flagged_pages(pdf_path, pages, tools.reader(), settings)
-    classification = classify_pdf(pdf_path, pages, tools, doc_type)
-    ingested_at = choose_ingested_at(existing, file_hash)
-    chunks = chunk_document(
-        doc_id, pdf_path.stem, pages, classification, tools.count_tokens, settings
-    )
-    chunks = stamp_chunks(chunks, ingested_at)
-    embeddings = tools.embedder.embed([chunk.text for chunk in chunks])
-    tools.store.replace_doc(doc_id, chunks, embeddings)
-    document = DocumentRow(
-        doc_id=doc_id,
-        file_name=pdf_path.name,
-        file_hash=file_hash,
-        doc_type=classification.doc_type,
-        course_code=classification.course_code,
-        ingested_at=ingested_at,
-    )
-    save_document(tools.database, document)
+        print(f"  REVIEW {outcome.file_name}: doc_type {classification.doc_type} is uncertain")
     print(
-        f"  {pdf_path.name}: {len(chunks)} chunks, doc_type {classification.doc_type}, "
-        f"course {classification.course_code}"
+        f"  {outcome.file_name}: {outcome.chunks} chunks, doc_type {classification.doc_type}, "
+        f"course {classification.course_code}, {outcome.rules} rules"
     )
-    return len(chunks)
 
 
 def check_model_match(store: ChromaStore) -> None:
@@ -141,13 +75,12 @@ def load_classifier_llm(settings: Settings) -> OllamaClient | None:
         return None
 
 
-def load_ingest_tools(settings: Settings, database: Database, reindex: bool) -> IngestTools:
+def load_ingest_tools(settings: Settings, reindex: bool) -> IngestTools:
     store = ChromaStore(settings, settings.models.embedding)
     if not reindex:
         check_model_match(store)
     tools = IngestTools(
         settings=settings,
-        database=database,
         store=store,
         embedder=Embedder(settings),
         count_tokens=load_token_counter(settings),
@@ -169,11 +102,11 @@ def run_ingest(args: argparse.Namespace, settings: Settings) -> int:
     failed: list[str] = []
     with Database(settings) as database:
         database.create_schema()
-        tools = load_ingest_tools(settings, database, args.reindex)
+        tools = load_ingest_tools(settings, args.reindex)
         store = tools.store
         for pdf_path in pdf_paths:
             try:
-                ingest_pdf(pdf_path, tools, args.doc_type)
+                print_outcome(ingest_pdf(pdf_path, tools, database, args.doc_type))
             except IdpError as error:
                 print(f"  FAILED {pdf_path.name}: {error}", file=sys.stderr)
                 failed.append(pdf_path.name)
@@ -263,6 +196,20 @@ def evaluate_or_record_error(
         return failed_data_result(question, rules, str(error))
 
 
+def run_rules_list(args: argparse.Namespace, settings: Settings) -> int:
+    with Database(settings) as database:
+        database.create_schema()
+        rows = list_rules(database, args.course)
+    for row, active in zip(rows, active_flags(rows), strict=True):
+        print(
+            f"{'active' if active else 'old':6} {row.course_code or '-':10} {row.rule_type:13} "
+            f"{row.exam_name or '-':12} {row.value} {row.unit or ''} "
+            f"[{row.source_doc_id} p.{row.page} {row.source_chunk_id}]"
+        )
+    print(f"{len(rows)} rules.")
+    return 0
+
+
 def run_seed(args: argparse.Namespace, settings: Settings) -> int:
     with Database(settings) as database:
         database.create_schema()
@@ -306,6 +253,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(report)
             return 0
+        if args.command == "rules-list":
+            return run_rules_list(args, settings)
         if args.command == "seed":
             return run_seed(args, settings)
         if args.command == "user":
