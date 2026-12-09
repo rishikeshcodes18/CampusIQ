@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class QueryEmbedder(Protocol):
-    def embed(self, texts: list[str]) -> list[list[float]]: ...
+    def embed_query(self, query: str) -> list[float]: ...
 
 
 class PairScorer(Protocol):
@@ -70,7 +70,7 @@ def vector_search(
 ) -> list[str]:
     if services.store.count() == 0:
         return []
-    query_vector = services.embedder.embed([query])[0]
+    query_vector = services.embedder.embed_query(query)
     found = services.store.collection.query(
         query_embeddings=[query_vector],
         n_results=top_k,

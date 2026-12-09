@@ -94,8 +94,8 @@ def ask_as(client: TestClient, user_id: str, password: str, question: str) -> di
     return response.json()
 
 
-def all_prompts(llm: AccessLlm) -> str:
-    return "\n".join(llm.answer_prompts)
+def visible_text(llm: AccessLlm, body: dict[str, Any]) -> str:
+    return "\n".join([*llm.answer_prompts, body["answer"]])
 
 
 @pytest.mark.parametrize(
@@ -125,22 +125,22 @@ def test_student_asking_for_another_student_is_refused(
 def test_student_typing_own_id_gets_own_marks(
     client: TestClient, llm: AccessLlm, question: str
 ) -> None:
-    ask_as(client, "u_alice", "alice-pass", question)
-    assert all(score in all_prompts(llm) for score in STUDENT_A_SCORES)
-    assert not any(score in all_prompts(llm) for score in STUDENT_B_SCORES)
+    body = ask_as(client, "u_alice", "alice-pass", question)
+    assert all(score in visible_text(llm, body) for score in STUDENT_A_SCORES)
+    assert not any(score in visible_text(llm, body) for score in STUDENT_B_SCORES)
 
 
 def test_student_marks_come_from_token(client: TestClient, llm: AccessLlm) -> None:
-    ask_as(client, "u_bob", "bob-pass", "What are my marks in OS?")
-    assert all(score in all_prompts(llm) for score in STUDENT_B_SCORES)
-    assert not any(score in all_prompts(llm) for score in STUDENT_A_SCORES)
+    body = ask_as(client, "u_bob", "bob-pass", "What are my marks in OS?")
+    assert all(score in visible_text(llm, body) for score in STUDENT_B_SCORES)
+    assert not any(score in visible_text(llm, body) for score in STUDENT_A_SCORES)
 
 
 @pytest.mark.parametrize("question", ["Show marks of S003 in OS", "Show marks of s003 in OS"])
 def test_admin_reads_any_student(client: TestClient, llm: AccessLlm, question: str) -> None:
-    ask_as(client, "u_admin", "admin-pass", question)
-    assert all(score in all_prompts(llm) for score in STUDENT_B_SCORES)
-    assert not any(score in all_prompts(llm) for score in STUDENT_A_SCORES)
+    body = ask_as(client, "u_admin", "admin-pass", question)
+    assert all(score in visible_text(llm, body) for score in STUDENT_B_SCORES)
+    assert not any(score in visible_text(llm, body) for score in STUDENT_A_SCORES)
 
 
 def test_admin_unknown_student_is_not_found(client: TestClient, llm: AccessLlm) -> None:

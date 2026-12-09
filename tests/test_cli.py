@@ -42,6 +42,9 @@ class HashingEmbedder:
             vectors.append([value / norm for value in vector])
         return vectors
 
+    def embed_query(self, query: str) -> list[float]:
+        return self.embed([query])[0]
+
 
 class OverlapReranker:
     def __init__(self, settings: Settings) -> None:

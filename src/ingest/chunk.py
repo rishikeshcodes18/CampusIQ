@@ -50,7 +50,7 @@ class Piece:
 
 
 def load_token_counter(settings: Settings) -> TokenCounter:
-    tokenizer = AutoTokenizer.from_pretrained(settings.models.embedding)
+    tokenizer = AutoTokenizer.from_pretrained(settings.models.embedding_tokenizer)
 
     def count_tokens(text: str) -> int:
         return len(tokenizer.encode(text, add_special_tokens=True, verbose=False))

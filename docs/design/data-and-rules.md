@@ -30,8 +30,8 @@ Roles in v1: student, admin.
 
 ## Data tools
 - `get_marks(caller, course_code, student_id=None)` and `get_grades(caller, course_code, student_id=None)`.
-- Student caller: student_id always comes from the token. A student_id in the question is ignored. A question about another student gives NOT_YOUR_DATA.
-- Admin caller: the student_id comes from the question. Code checks it exists; unknown gives STUDENT_NOT_FOUND. No student_id named: ASK_WHICH_STUDENT.
+- Student caller: student_id always comes from the token. A student may name themselves by name or student_id. `resolve_student` turns a named id or name into one student_id (a name matches the full name or its leading whole words, such as the first name, and only when exactly one student matches; a trailing 's is dropped). The student gets their own data when it equals the token's student_id, even if the router set other_student. A different student, an unresolved name, or other_student with no name gives NOT_YOUR_DATA.
+- Admin caller: the student_id or name comes from the question and goes through `resolve_student`. Code checks it exists; a name shared by two students gives ASK_WHICH_STUDENT; unknown gives STUDENT_NOT_FOUND. No student_id named: ASK_WHICH_STUDENT.
 - `get_class_marks(caller, course_code, exam_name, class_name=None)` in src/data/class_tools.py: admin only. Returns every enrolled student's row (latest attempt in the exam's semester; a missing marks row shows as not held yet). The exam with that name and the highest exam_id is used. Unknown exam: EXAM_NOT_FOUND. Unknown class: CLASS_NOT_FOUND. A class name shared by two departments: CLASS_AMBIGUOUS. A student caller gets NOT_YOUR_DATA, even when the same question also asks for their own marks. The LLM computes the average and shows its steps, and states the semester and the number of students used. An answer with no steps is refused unless the exam is cancelled. A class question that also needs a rule (for example "how many failed CAT1") gives RULE_MISSING, because the class path does not search rule chunks.
 - Check enrollment first. Not enrolled: NOT_ENROLLED.
 - Use the latest attempt unless asked.

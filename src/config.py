@@ -25,6 +25,7 @@ class ModelsConfig(StrictModel):
     llm: str = Field(min_length=1)
     llm_fallback: str | None = Field(default=None, min_length=1)
     embedding: str
+    embedding_tokenizer: str = Field(min_length=1)
     reranker: str
     ocr_lang: str
     ocr_det: str
@@ -82,6 +83,7 @@ class ExtractConfig(StrictModel):
 
 class EmbedConfig(StrictModel):
     batch_size: PositiveInt
+    query_instruction: str = Field(min_length=1)
 
 
 class ChunkConfig(StrictModel):
@@ -131,6 +133,26 @@ class RulesConfig(StrictModel):
     prompt: str = Field(min_length=1)
 
 
+class QuestionWordsConfig(StrictModel):
+    personal: list[Annotated[str, Field(min_length=1)]]
+    marks: list[Annotated[str, Field(min_length=1)]]
+    grade: list[Annotated[str, Field(min_length=1)]]
+    all_courses: list[Annotated[str, Field(min_length=1)]]
+    relational: list[Annotated[str, Field(min_length=1)]]
+    relational_pronouns: list[Annotated[str, Field(min_length=1)]]
+    percent: list[Annotated[str, Field(min_length=1)]]
+    compare_above: list[Annotated[str, Field(min_length=1)]]
+    compare_below: list[Annotated[str, Field(min_length=1)]]
+    compare_at_least: list[Annotated[str, Field(min_length=1)]]
+    compare_at_most: list[Annotated[str, Field(min_length=1)]]
+    highest: list[Annotated[str, Field(min_length=1)]]
+    lowest: list[Annotated[str, Field(min_length=1)]]
+    difference: list[Annotated[str, Field(min_length=1)]]
+    fuzzy_min_length: PositiveInt
+    word_fuzzy_min: Annotated[float, Field(ge=0, le=100)]
+    course_aliases: dict[str, str]
+
+
 class AuthConfig(StrictModel):
     jwt_expiry_min: PositiveInt
     jwt_algorithm: Literal["HS256", "HS384", "HS512"]
@@ -154,6 +176,7 @@ class Settings(StrictModel):
     confidence: ConfidenceConfig
     chat: ChatConfig
     rules: RulesConfig
+    question_words: QuestionWordsConfig
     auth: AuthConfig
     eval: EvalConfig
 

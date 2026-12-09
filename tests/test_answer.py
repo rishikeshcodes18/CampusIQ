@@ -90,6 +90,13 @@ def test_unknown_cited_id_is_rejected_then_retried(settings: Settings) -> None:
     assert "made-up" in retry_prompt
 
 
+def test_answer_text_with_chunk_id_is_rejected_then_retried(settings: Settings) -> None:
+    client = ScriptedClient([reply("see chunk_id c1 item 14", ["c1"]), reply("good", ["c1"])])
+    result = run(client, [make_chunk("c1")], settings)
+    assert result.text == "good"
+    assert len(client.calls) == 2
+
+
 def test_unknown_cited_id_twice_gives_cant_answer(settings: Settings) -> None:
     client = ScriptedClient([reply("bad", ["ghost"]), reply("bad again", ["ghost"])])
     result = run(client, [make_chunk("c1")], settings)

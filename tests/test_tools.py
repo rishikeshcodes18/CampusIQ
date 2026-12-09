@@ -5,9 +5,9 @@ import pytest
 
 from src.config import Settings, load_settings
 from src.data.db import Database
-from src.data.tools import Caller, get_grades, get_marks
+from src.data.tools import Caller, DataTarget, get_grades, get_marks, resolve_student
 from src.errors import AccessDeniedError
-from src.llm.prompts import NOT_ENROLLED
+from src.llm.prompts import NOT_ENROLLED, NOT_YOUR_DATA
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -117,3 +117,75 @@ def test_student_caller_without_student_id_is_denied(database: Database) -> None
         get_marks(database, STUDENT_WITHOUT_RECORD, "BCSE303L")
     with pytest.raises(AccessDeniedError):
         get_grades(database, STUDENT_WITHOUT_RECORD, "BCSE303L")
+
+
+def test_student_naming_own_name_or_id_gets_own_marks(database: Database) -> None:
+    for mention in ["Alice", "alice fake", "Alice's", "S001", "s001"]:
+        result = get_marks(database, ALICE, "BCSE303L", DataTarget(student_id=mention))
+        assert result.status == "ok", mention
+        assert result.marks[0].score == 0
+
+
+def test_own_name_beats_a_wrong_other_student_flag(database: Database) -> None:
+    target = DataTarget(student_id="Alice", other_student=True)
+    assert get_marks(database, ALICE, "BCSE303L", target).status == "ok"
+
+
+@pytest.mark.parametrize("mention", ["Bob", "bob fake", "S002", "Dave", "Fake", "Ali"])
+def test_student_naming_someone_else_or_unknown_is_refused(
+    database: Database, mention: str
+) -> None:
+    result = get_marks(database, ALICE, "BCSE303L", DataTarget(student_id=mention))
+    assert (result.status, result.reply, result.marks) == ("not_your_data", NOT_YOUR_DATA, [])
+
+
+def test_other_student_flag_without_a_name_is_refused(database: Database) -> None:
+    result = get_marks(database, ALICE, "BCSE303L", DataTarget(other_student=True))
+    assert result.status == "not_your_data"
+
+
+def test_resolve_student_needs_exactly_one_match(database: Database) -> None:
+    assert resolve_student(database, "Bob") == "S002"
+    assert resolve_student(database, "Fake") is None
+    assert resolve_student(database, "50%") is None
+    assert resolve_student(database, None) is None
+
+
+def add_second_alice(database: Database) -> None:
+    database.connection.execute("INSERT INTO students VALUES ('S004', 'Alice Other', 1, 1, '2023')")
+
+
+def test_shared_first_name_is_ambiguous_and_refused(database: Database) -> None:
+    add_second_alice(database)
+    assert resolve_student(database, "Alice") is None
+    assert resolve_student(database, "alice fake") == "S001"
+    refused = get_marks(database, ALICE, "BCSE303L", DataTarget(student_id="Alice"))
+    assert refused.status == "not_your_data"
+    full = get_marks(database, ALICE, "BCSE303L", DataTarget(student_id="Alice Fake"))
+    assert full.status == "ok"
+
+
+def test_other_students_id_with_possessive_is_refused(database: Database) -> None:
+    other = get_marks(database, ALICE, "BCSE303L", DataTarget(student_id="S002's"))
+    assert other.status == "not_your_data"
+
+
+def test_lone_possessive_resolves_to_nobody(database: Database) -> None:
+    assert resolve_student(database, "'s") is None
+
+
+def test_admin_ambiguous_or_unknown_name(database: Database) -> None:
+    add_second_alice(database)
+    admin = Caller(user_id="u_admin", role="admin", student_id=None)
+    ambiguous = get_marks(database, admin, "BCSE303L", DataTarget(student_id="Alice"))
+    assert ambiguous.status == "ask_which_student"
+    unknown = get_marks(database, admin, "BCSE303L", DataTarget(student_id="Dave's"))
+    assert unknown.status == "student_not_found"
+    assert unknown.reply is not None and "DAVE" in unknown.reply and "'S" not in unknown.reply
+
+
+def test_admin_can_name_a_student_by_name(database: Database) -> None:
+    admin = Caller(user_id="u_admin", role="admin", student_id=None)
+    result = get_marks(database, admin, "BCSE303L", DataTarget(student_id="Bob"))
+    assert result.status == "ok"
+    assert result.marks[0].score == 47

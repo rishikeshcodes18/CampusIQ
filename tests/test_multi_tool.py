@@ -185,7 +185,9 @@ def test_marks_only_question_needs_no_chunk_and_no_search(
     llm = FakeLlm()
     reply = ask("What are my marks in OS?", STUDENT_ONE, database, llm, settings)
     assert recording_search.scopes == []
-    assert '"score": null' in llm.answer_prompts[0]
+    assert llm.answer_prompts == []
+    assert "not held yet" in reply.answer.text
+    assert reply.answer.text.startswith("Marks in BCSE303L:")
     assert reply.answer.answered and reply.answer.cited_chunk_ids == []
 
 

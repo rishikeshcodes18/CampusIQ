@@ -21,10 +21,10 @@ Read only the doc for the area you are changing.
 ## Hard rules
 1. No model names, thresholds or paths in code. Read them from config.yaml.
 2. Pass marks, weightage and grade cutoffs are extracted from doc chunks at ingest by the local model into the `rules` table (v0.9). Every row carries its source chunk_id and page, and code drops a row whose value is not in that chunk. Never hard-code them. Never put them in config.
-3. The LLM does the math on the marks and the retrieved rules, and shows each step. It never guesses a missing rule. Python formats the data for it (NULL vs 0).
-4. The LLM never writes SQL. It calls fixed tools in src/data/tools.py. A student's student_id comes from the JWT. Only an admin may name a student_id; code checks it exists.
+3. The LLM does the math on the marks and the retrieved rules, and shows each step. It never guesses a missing rule. Python formats the data for it (NULL vs 0) and computes only trivial rule-free arithmetic on database rows (highest, lowest, sums, differences, above-N checks).
+4. The LLM never writes SQL. It calls fixed tools in src/data/tools.py. A student's student_id comes from the JWT. A student may name themselves (own name or own student_id). Code resolves any named person to one student_id from the students table and compares it with the JWT; it refuses when the two differ or the name does not resolve to exactly one student. The router flags other_student and class_marks are hints; code decides. Only an admin may name another student; code checks it exists.
 5. Filter by scope before search.
-6. Answers use only retrieved chunks. Code checks every cited chunk_id. No concept explanations.
+6. Answers use only retrieved chunks. Code checks every cited chunk_id. No concept explanations: a question that asks what a subject topic means gets its location only. Course catalog facts (course name, code, credits, LTPC, prerequisites, module list and titles) are not concepts; answer them from the syllabus chunks.
 7. Relative grading: never predict a grade. Grading type not found: give both cases.
 8. Marks NULL = exam not held. 0 = scored zero.
 9. Chroma is the source of truth. Rebuild BM25 from it at startup.

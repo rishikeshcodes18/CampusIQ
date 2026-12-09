@@ -23,6 +23,13 @@ ToolStatus = Literal[
 ExamStatus = Literal["scheduled", "held", "cancelled"]
 
 SELECT_STUDENT_EXISTS = "SELECT 1 FROM students WHERE student_id = ?"
+SELECT_STUDENT_BY_NAME = (
+    "SELECT student_id FROM students WHERE lower(name) = ?1 "
+    "OR substr(lower(name), 1, length(?1) + 1) = ?1 || ' '"
+)
+SELECT_ENROLLED_COURSES = (
+    "SELECT DISTINCT course_code FROM enrollments WHERE student_id = ? ORDER BY course_code"
+)
 SELECT_COURSE_NAME = "SELECT name FROM courses WHERE code = ?"
 SELECT_GRADING_TYPE = "SELECT grading_type FROM courses WHERE code = ?"
 SELECT_LATEST_ENROLLMENT = (
@@ -59,6 +66,7 @@ class DataTarget(BaseModel):
 
     student_id: str | None = None
     other_student: bool = False
+    word_mention: bool = False
 
 
 class TargetResult(BaseModel):
@@ -121,35 +129,64 @@ def fetch(database: Database, query: str, params: tuple[object, ...]) -> list[sq
         raise DatabaseError(f"Cannot read student data: {error}") from error
 
 
-def student_target(caller: Caller, target: DataTarget) -> TargetResult:
+def mentioned_name(mention: str | None) -> str | None:
+    named = normalize_student_id(mention)
+    if named is None:
+        return None
+    name = named.removesuffix("'S").removesuffix("’S").strip()
+    return name or None
+
+
+def matching_students(database: Database, mention: str | None) -> list[str]:
+    name = mentioned_name(mention)
+    if name is None:
+        return []
+    if fetch(database, SELECT_STUDENT_EXISTS, (name,)):
+        return [name]
+    rows = fetch(database, SELECT_STUDENT_BY_NAME, (name.lower(),))
+    return [str(normalize_student_id(row["student_id"])) for row in rows]
+
+
+def resolve_student(database: Database, mention: str | None) -> str | None:
+    matches = matching_students(database, mention)
+    return matches[0] if len(matches) == 1 else None
+
+
+def student_target(database: Database, caller: Caller, target: DataTarget) -> TargetResult:
     if caller.student_id is None:
         raise AccessDeniedError(f"User {caller.user_id} has no student record")
     own_id = normalize_student_id(caller.student_id)
-    named_id = normalize_student_id(target.student_id)
-    if named_id == own_id:
+    matches = matching_students(database, target.student_id)
+    if matches == [own_id]:
         return TargetResult(status="ok", student_id=caller.student_id)
-    if target.other_student or named_id is not None:
+    named = normalize_student_id(target.student_id) is not None
+    word_only = named and not matches and target.word_mention
+    if (named and not word_only) or target.other_student:
         logger.info("Student user %s asked for another student's data", caller.user_id)
         return TargetResult(status="not_your_data", reply=NOT_YOUR_DATA)
     return TargetResult(status="ok", student_id=caller.student_id)
 
 
 def admin_target(database: Database, caller: Caller, target: DataTarget) -> TargetResult:
-    named_id = normalize_student_id(target.student_id)
-    if named_id is None:
+    matches = matching_students(database, target.student_id)
+    if len(matches) == 1:
+        return TargetResult(status="ok", student_id=matches[0])
+    unnamed = normalize_student_id(target.student_id) is None or (
+        not matches and target.word_mention
+    )
+    if len(matches) > 1 or unnamed:
         return TargetResult(status="ask_which_student", reply=ASK_WHICH_STUDENT)
-    if not fetch(database, SELECT_STUDENT_EXISTS, (named_id,)):
-        logger.info("Admin %s named unknown student %s", caller.user_id, named_id)
-        return TargetResult(
-            status="student_not_found", reply=STUDENT_NOT_FOUND.format(student_id=named_id)
-        )
-    return TargetResult(status="ok", student_id=named_id)
+    shown = mentioned_name(target.student_id) or str(normalize_student_id(target.student_id))
+    logger.info("Admin %s named unknown student %s", caller.user_id, shown)
+    return TargetResult(
+        status="student_not_found", reply=STUDENT_NOT_FOUND.format(student_id=shown)
+    )
 
 
 def target_student(database: Database, caller: Caller, target: DataTarget) -> TargetResult:
     if caller.role == "admin":
         return admin_target(database, caller, target)
-    return student_target(caller, target)
+    return student_target(database, caller, target)
 
 
 def course_name(database: Database, course_code: str) -> str:
@@ -244,6 +281,24 @@ def get_grades(
         grade=rows[0]["grade"],
         grade_points=rows[0]["grade_points"],
     )
+
+
+class EnrolledResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    status: ToolStatus
+    reply: str | None = None
+    course_codes: list[str] = []
+
+
+def get_enrolled_courses(
+    database: Database, caller: Caller, target: DataTarget | None = None
+) -> EnrolledResult:
+    resolved = target_student(database, caller, target or DataTarget())
+    if resolved.student_id is None:
+        return EnrolledResult(status=resolved.status, reply=resolved.reply)
+    rows = fetch(database, SELECT_ENROLLED_COURSES, (resolved.student_id,))
+    return EnrolledResult(status="ok", course_codes=[row["course_code"] for row in rows])
 
 
 def get_rules(database: Database, course_code: str) -> list[RuleRow]:

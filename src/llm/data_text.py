@@ -1,3 +1,5 @@
+from typing import Any
+
 from src.data.class_tools import ExamInfo, StudentMark
 from src.data.tools import ExamStatus, MarkRow
 
@@ -22,6 +24,17 @@ def mark_line(mark: MarkRow) -> str:
 
 def marks_text(marks: list[MarkRow]) -> str:
     return "\n".join(mark_line(mark) for mark in marks)
+
+
+def marks_facts_text(
+    course_code: str, rows: list[dict[str, Any]], student_id: str | None = None
+) -> str:
+    lines = [
+        f"- {row['exam_name']}: {score_text(row['status'], row['score'], row['max_marks'])}"
+        for row in rows
+    ]
+    owner = f" of {student_id}" if student_id else ""
+    return "\n".join([f"Marks{owner} in {course_code}:", *lines])
 
 
 def class_marks_text(exam: ExamInfo, rows: list[StudentMark], class_name: str | None) -> str:

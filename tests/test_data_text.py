@@ -1,5 +1,5 @@
 from src.data.tools import MarkRow
-from src.llm.data_text import mark_line, marks_text
+from src.llm.data_text import mark_line, marks_facts_text, marks_text
 
 
 def make_mark(
@@ -60,3 +60,24 @@ def test_none_never_reaches_text() -> None:
 
 def test_empty_marks_give_empty_text() -> None:
     assert marks_text([]) == ""
+
+
+def test_marks_facts_text_lists_every_exam() -> None:
+    rows = [
+        {"exam_name": "CAT1", "max_marks": 50.0, "status": "held", "score": 29.5},
+        {"exam_name": "DA", "max_marks": 30.0, "status": "held", "score": 0.0},
+        {"exam_name": "FAT", "max_marks": 100.0, "status": "held", "score": None},
+    ]
+    assert marks_facts_text("BCSE302L", rows).splitlines() == [
+        "Marks in BCSE302L:",
+        "- CAT1: 29.5 / 50",
+        "- DA: 0 / 30 (scored zero)",
+        "- FAT: not held yet",
+    ]
+
+
+def test_marks_facts_text_names_the_student_when_given() -> None:
+    rows = [{"exam_name": "CAT1", "max_marks": 50.0, "status": "held", "score": 3.0}]
+    assert (
+        marks_facts_text("BCSE302L", rows, "S003").splitlines()[0] == "Marks of S003 in BCSE302L:"
+    )

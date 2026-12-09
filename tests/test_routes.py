@@ -47,16 +47,27 @@ INSERT INTO marks VALUES ('S003', 2, 1, 0);
 
 ROUTES: dict[str, dict[str, Any]] = {
     "What are my marks in OS?": {"intents": ["marks"], "course": "OS", "module_no": None},
+    "What is my CAT1 in OS?": {
+        "intents": ["marks"],
+        "course": "OS",
+        "module_no": None,
+        "exam": "CAT1",
+    },
     "What is the pass mark?": {"intents": ["rules"], "course": None, "module_no": None},
-    "What is deadlock in OS?": {"intents": ["syllabus"], "course": "OS", "module_no": None},
+    "What is deadlock in OS?": {
+        "intents": ["syllabus"],
+        "course": "OS",
+        "module_no": None,
+        "topic": "deadlock",
+    },
     "What are my marks in BACSE303L?": {
         "intents": ["marks"],
         "course": "BACSE303L",
         "module_no": None,
     },
 }
-STUDENT_A_SCORES = ('"score": 41.0', '"score": 37.0')
-STUDENT_B_SCORES = ('"score": 3.0', '"score": 0.0')
+STUDENT_A_SCORES = (": 41 /", ": 37 /")
+STUDENT_B_SCORES = (": 3 /", ": 0 /")
 
 
 class FakeLlm:
@@ -167,11 +178,11 @@ def test_student_gets_own_marks_only(client: TestClient, llm: FakeLlm) -> None:
         client, login(client, "u_alice", "alice-pass"), {"question": "What are my marks in OS?"}
     )
     assert response.status_code == 200
-    assert response.json()["answer"] == "Here are your marks."
+    answer = response.json()["answer"]
     assert response.json()["intents"] == ["marks"]
-    prompt = llm.answer_prompts[-1]
-    assert all(score in prompt for score in STUDENT_A_SCORES)
-    assert not any(score in prompt for score in STUDENT_B_SCORES)
+    assert all(score in answer for score in STUDENT_A_SCORES)
+    assert not any(score in answer for score in STUDENT_B_SCORES)
+    assert llm.answer_prompts == []
 
 
 @pytest.mark.parametrize("field", ["student_id", "user_id", "role"])
@@ -213,12 +224,11 @@ def test_history_is_kept_per_user(client: TestClient, llm: FakeLlm) -> None:
     alice = login(client, "u_alice", "alice-pass")
     bob = login(client, "u_bob", "bob-pass")
     ask(client, alice, {"question": "What are my marks in OS?"})
-    ask(client, bob, {"question": "What are my marks in OS?"})
+    bob_answer = ask(client, bob, {"question": "What are my marks in OS?"}).json()["answer"]
     history = cast(ApiState, client.app.state.api).history
     assert len(history.recent("u_alice")) == len(history.recent("u_bob")) == 1
-    prompt = llm.answer_prompts[-1]
-    assert all(score in prompt for score in STUDENT_B_SCORES)
-    assert not any(score in prompt for score in STUDENT_A_SCORES)
+    assert all(score in bob_answer for score in STUDENT_B_SCORES)
+    assert not any(score in bob_answer for score in STUDENT_A_SCORES)
 
 
 def test_history_keeps_typed_question_not_rewrite(client: TestClient, llm: FakeLlm) -> None:
@@ -236,9 +246,8 @@ def test_yes_to_did_you_mean_answers_the_first_question(client: TestClient, llm:
     asked = ask(client, alice, {"question": "What are my marks in BACSE303L?"})
     assert asked.json()["answer"] == "Did you mean Operating Systems (BCSE303L)?"
     answered = ask(client, alice, {"question": "yes"})
-    assert answered.json()["answer"] == "Here are your marks."
     assert answered.json()["intents"] == ["marks"]
-    assert all(score in llm.answer_prompts[-1] for score in STUDENT_A_SCORES)
+    assert all(score in answered.json()["answer"] for score in STUDENT_A_SCORES)
 
 
 def ask_stream_events(
@@ -252,7 +261,7 @@ def ask_stream_events(
 
 def test_stream_sends_answer_text_before_done(client: TestClient, llm: FakeLlm) -> None:
     alice = login(client, "u_alice", "alice-pass")
-    events = ask_stream_events(client, alice, "What are my marks in OS?")
+    events = ask_stream_events(client, alice, "What is my CAT1 in OS?")
     types = [event["type"] for event in events]
     assert types.count("delta") > 1
     assert types[-1] == "done"
@@ -262,7 +271,7 @@ def test_stream_sends_answer_text_before_done(client: TestClient, llm: FakeLlm) 
     done = events[-1]["answer"]
     assert done["answer"] == "Here are your marks."
     assert done["intents"] == ["marks"]
-    assert all(score in llm.answer_prompts[-1] for score in STUDENT_A_SCORES)
+    assert '"score": 41.0' in llm.answer_prompts[-1]
     history = cast(ApiState, client.app.state.api).history
     assert len(history.recent("u_alice")) == 1
 

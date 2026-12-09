@@ -3,8 +3,9 @@
 models:
   llm: "qwen2.5:7b-instruct"   # any Ollama model name
   llm_fallback: "qwen2.5:3b"          # for laptops without a GPU
-  embedding: "BAAI/bge-small-en-v1.5" # changing this needs a reindex
-  reranker: "BAAI/bge-reranker-base"
+  embedding: "dengcao/Qwen3-Embedding-0.6B:Q8_0" # Ollama model; changing this needs a reindex
+  embedding_tokenizer: "Qwen/Qwen3-Embedding-0.6B" # Hugging Face tokenizer that counts chunk tokens; same family as embedding
+  reranker: "cross-encoder/ettin-reranker-150m-v1"
   ocr_lang: "en"
   ocr_det: "PP-OCRv5_mobile_det"      # server_det is ~20x slower on CPU
   ocr_rec: "en_PP-OCRv5_mobile_rec"
@@ -13,7 +14,7 @@ ollama:
   url: "http://localhost:11434"
   timeout_s: 120
   options:                # null: use the model's own value (Modelfile, else Ollama default in brackets)
-    temperature: 0.0      # (0.8) higher: more varied wording; 0: same reply each run
+    temperature: 0.1      # (0.8) higher: more varied wording; 0: same reply each run
     top_k: null           # (40) sample only from the k likeliest tokens
     top_p: null           # (0.9) sample only from tokens within this total probability
     min_p: null           # (0.0) drop tokens below this fraction of the top token's probability
@@ -53,6 +54,7 @@ ocr:                      # PaddleOCR settings; values are PaddleOCR's own defau
 
 embed:
   batch_size: 32         # chunks per embedding call
+  query_instruction: "Given a college regulation question, retrieve the passages that answer it"  # Qwen3 wants a task line on queries only
 
 chunk:
   max_tokens: 400
@@ -95,6 +97,29 @@ rules:                    # rule extraction at ingest; the model reads each chun
     component the rule is about, or null), value (the number exactly as written in the
     chunk) and unit (for example percent, marks, or null). Copy value from the chunk
     text. Never guess or compute. If the chunk states no such rule, return an empty list.
+
+question_words:           # word lists the router gate and the marks replies match on; lower case
+  personal: ["my", "me", "i", "mine", "myself"]
+  marks: ["marks", "mark", "score", "scores", "result", "results", "cat", "fat", "da", "grade", "grades", "gpa", "cgpa", "end sem", "endsem", "quiz", "pass", "passed", "fail", "failed", "total"]
+  grade: ["grade", "grades", "gpa", "cgpa", "pointer", "pointers"]
+  all_courses: ["all", "my courses", "which course", "highest", "lowest", "average", "total"]
+  relational: ["friend", "friends", "roommate", "classmate", "classmates", "batchmate", "brother", "sister", "another student", "other student", "someone else"]
+  relational_pronouns: ["he", "she", "his", "her", "hers", "him"]   # count only when a marks word comes right after
+  percent: ["percent", "percentage"]
+  compare_above: ["above", "over", "more than", "greater than", "higher than", "exceed", "exceeds"]
+  compare_below: ["below", "under", "less than", "lower than"]
+  compare_at_least: ["at least"]
+  compare_at_most: ["at most"]
+  highest: ["highest", "best", "top"]
+  lowest: ["lowest", "minimum", "min", "worst"]
+  difference: ["compare", "difference", "versus", "vs"]
+  fuzzy_min_length: 4     # shortest word that may match a marks word by typo
+  word_fuzzy_min: 75      # rapidfuzz score for a typo of a marks word (marx -> mark); words under 4 letters match exactly
+  course_aliases:         # short name -> course code; merged with the aliases in the courses file
+    DSA: "BCSE202L"
+    OS: "BCSE303L"
+    CN: "BCSE308L"
+    DBMS: "BCSE302L"
 
 auth:
   jwt_expiry_min: 120

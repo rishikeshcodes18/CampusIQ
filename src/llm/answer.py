@@ -16,6 +16,7 @@ from src.data.tools import (
     get_grades,
     get_marks,
     normalize_student_id,
+    resolve_student,
 )
 from src.llm.client import ChatMessage
 from src.llm.data_text import format_number, marks_text
@@ -93,8 +94,10 @@ def not_held_exams(marks: list[MarkRow]) -> list[str]:
     return [mark.exam_name for mark in marks if mark.score is None and mark.status != "cancelled"]
 
 
-def admin_named_student(caller: Caller, target: DataTarget) -> str | None:
-    return normalize_student_id(target.student_id) if caller.role == "admin" else None
+def admin_named_student(database: Database, caller: Caller, target: DataTarget) -> str | None:
+    if caller.role != "admin":
+        return None
+    return resolve_student(database, target.student_id) or normalize_student_id(target.student_id)
 
 
 def rules_result(
@@ -153,7 +156,7 @@ def pass_result(
     marks = get_marks(database, caller, course_code, target)
     if marks.status != "ok":
         return blocked_result("pass_check", course_code, marks.reply)
-    named = admin_named_student(caller, target)
+    named = admin_named_student(database, caller, target)
     return rules_result("pass_check", course_code, marks.marks, named)
 
 
@@ -231,6 +234,9 @@ def parse_answer(
     unknown = [chunk_id for chunk_id in parsed.cited_chunk_ids if chunk_id not in allowed_ids]
     if unknown:
         return f"cited chunk_ids that were not supplied: {', '.join(unknown)}"
+    leaked = [chunk_id for chunk_id in allowed_ids if chunk_id in parsed.answer]
+    if leaked:
+        return "answer text must not contain chunk_ids"
     return parsed
 
 

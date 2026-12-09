@@ -9,7 +9,7 @@ from huggingface_hub import try_to_load_from_cache
 from torch.nn import Sigmoid
 
 from src.config import Settings, load_settings
-from src.errors import RetrievalError
+from src.errors import LlmError, RetrievalError
 from src.index.bm25 import BM25Index, tokenize
 from src.index.embed import Embedder
 from src.index.store import ChromaStore
@@ -64,6 +64,9 @@ class ConceptEmbedder:
             norm = math.sqrt(sum(value * value for value in vector))
             vectors.append([value / norm for value in vector])
         return vectors
+
+    def embed_query(self, query: str) -> list[float]:
+        return self.embed([query])[0]
 
 
 class ConceptReranker:
@@ -248,13 +251,23 @@ def model_is_cached(model_name: str) -> bool:
     return isinstance(try_to_load_from_cache(model_name, "config.json"), str)
 
 
+def ollama_has_model(settings: Settings) -> bool:
+    try:
+        Embedder(settings)
+    except LlmError:
+        return False
+    return True
+
+
 CONFIG_SETTINGS = load_settings(PROJECT_ROOT / "config.yaml")
-REAL_MODELS_CACHED = model_is_cached(CONFIG_SETTINGS.models.embedding) and model_is_cached(
-    CONFIG_SETTINGS.models.reranker
+REAL_MODELS_READY = model_is_cached(CONFIG_SETTINGS.models.reranker) and ollama_has_model(
+    CONFIG_SETTINGS
 )
 
 
-@pytest.mark.skipif(not REAL_MODELS_CACHED, reason="embedding or reranker model not in HF cache")
+@pytest.mark.skipif(
+    not REAL_MODELS_READY, reason="reranker not in HF cache or embedding not in Ollama"
+)
 def test_real_models_paraphrase_and_unrelated(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -13,58 +13,37 @@ from src.ingest.courses import (
 )
 from src.llm.client import ChatMessage
 from src.llm.prompts import ASK_COURSE, CANT_ANSWER
+from src.llm.question_words import (
+    asks_all_courses,
+    has_marks_word,
+    has_personal_marker,
+    has_relational_phrase,
+    is_not_a_person,
+    keeps_data_intents,
+    named_course_codes,
+    question_tokens,
+    with_config_aliases,
+)
+from src.llm.reply_type import ReplyType, pick_reply_type
+from src.llm.router_prompt import ROUTER_RETRY, ROUTER_SYSTEM
 
 logger = logging.getLogger(__name__)
 
 Intent = Literal[
-    "rules", "syllabus", "calendar", "pyq", "marks", "grades", "class_marks", "out_of_scope"
+    "rules",
+    "syllabus",
+    "course_info",
+    "calendar",
+    "pyq",
+    "marks",
+    "grades",
+    "class_marks",
+    "out_of_scope",
 ]
 DataTool = Literal["marks", "pass_check", "grade_outlook"]
 DATA_INTENTS = {"marks", "grades"}
+GATED_INTENTS = {"marks", "grades", "class_marks"}
 NULL_WORDS = {"null", "none", ""}
-
-ROUTER_SYSTEM = (
-    "You route student questions for a college assistant. Do not answer the question.\n"
-    "Pick every intent that applies:\n"
-    "- rules: college regulations, attendance, pass rules, exams policy, fees, conduct\n"
-    "- syllabus: course content, modules, topics, textbooks, where a topic is taught\n"
-    "- calendar: dates, holidays, exam schedule, semester start or end\n"
-    "- pyq: previous year question papers\n"
-    "- marks: a student's marks or scores\n"
-    "- grades: a student's grades or GPA\n"
-    "- class_marks: marks of a whole class or of all students in one exam, such as a class "
-    "average, a highest or a lowest score. Not for one student's own marks\n"
-    "- out_of_scope: anything else, including general knowledge. Never combine it with others\n"
-    "A question can have more than one intent. 'Will I pass X?' is rules and marks.\n"
-    "'What grade did I get in X?' is grades only.\n"
-    "'What is the class average of CAT1 in X?' is class_marks only, with no rules.\n"
-    "'How many students failed CAT1 in X?' is class_marks and rules.\n"
-    "'What is the minimum mark to pass a course?' is rules only: it does not ask about "
-    "the asker's own marks.\n"
-    "A question that names one student id is about that student, not class_marks.\n"
-    "A question that asks what a subject topic is, or asks to explain, define or describe it "
-    "(for example 'What is deadlock?'), is syllabus, not out_of_scope.\n"
-    "course: the course name, short name or code exactly as the student wrote it, from "
-    "anywhere in the question (for example 'DBMS', 'OS lab' or 'BCSE302L'), or null.\n"
-    "module_no: the module number if the student named one, or null.\n"
-    "topic: only when the question asks what a subject topic is or asks to explain, define or "
-    "describe it, the topic in a few words without question words (for example 'deadlock'), "
-    "else null.\n"
-    "student_id: a student id written in the question (for example '2023CSE0001'), copied "
-    "exactly, or null.\n"
-    "exam: the exam name exactly as written (for example 'CAT1', 'CAT2', 'DA', 'FAT', "
-    "'QUIZ' or 'LAB'), or null. A course name is never an exam.\n"
-    "class_name: the class name exactly as written (for example 'CSE-A'), or null.\n"
-    "other_student: true when the question asks about the marks or grades of someone other "
-    "than the person asking (a friend, a classmate or a named person), "
-    "else false.\n"
-    "Reply with JSON only: "
-    '{"intents": ["<intent>", ...], "course": "<text>" or null, "module_no": <int> or null, '
-    '"topic": "<text>" or null, "student_id": "<text>" or null, "exam": "<text>" or null, '
-    '"class_name": "<text>" or null, "other_student": <true or false>}'
-)
-
-ROUTER_RETRY = "Your last reply was rejected: {reason}. Reply again with JSON only."
 
 
 class ChatClient(Protocol):
@@ -113,6 +92,11 @@ class Route(BaseModel):
     other_student: bool = False
     exam_name: str | None = None
     class_name: str | None = None
+    course_codes: list[str] = []
+    all_courses: bool = False
+    relational: bool = False
+    word_mention: bool = False
+    reply_type: ReplyType = "mark"
 
 
 def parse_router_reply(reply: str) -> RouterReply | str:
@@ -179,6 +163,99 @@ def one_student_intents(intents: list[Intent], student_id: str | None) -> list[I
     return kept if any(intent in DATA_INTENTS for intent in kept) else [*kept, "marks"]
 
 
+def catalog_intents(
+    intents: list[Intent], topic: str | None, course_code: str | None
+) -> list[Intent]:
+    if "syllabus" not in intents or topic or course_code is None:
+        return intents
+    logger.info("Syllabus question names %s and no topic: treating it as course_info", course_code)
+    return list(
+        dict.fromkeys("course_info" if intent == "syllabus" else intent for intent in intents)
+    )
+
+
+def target_hinted(
+    parsed: RouterReply,
+    intents: list[Intent],
+    course_code: str | None,
+    courses: list[Course],
+    settings: Settings,
+) -> bool:
+    mention = parsed.student_id
+    person = mention is not None and not is_not_a_person(mention, courses, settings)
+    class_hint = "class_marks" in intents and bool(parsed.exam or parsed.class_name)
+    return course_code is not None or person or class_hint
+
+
+def gated_intents(
+    intents: list[Intent],
+    question: str,
+    courses: list[Course],
+    settings: Settings,
+    hinted: bool = False,
+) -> list[Intent]:
+    if not GATED_INTENTS.intersection(intents) or keeps_data_intents(
+        question, courses, settings, hinted
+    ):
+        return intents
+    logger.info("Question has no personal marks marker and names no course: demoting %s", intents)
+    kept: list[Intent] = [intent for intent in intents if intent not in GATED_INTENTS]
+    return kept or ["rules"]
+
+
+def marks_only_intents(
+    intents: list[Intent], reply_type: ReplyType, question: str, settings: Settings
+) -> list[Intent]:
+    asks_marks = has_marks_word(question_tokens(question), settings)
+    if (
+        "grades" in intents
+        and reply_type != "grade"
+        and asks_marks
+        and set(intents) <= DATA_INTENTS
+    ):
+        return ["marks"]
+    return intents
+
+
+def asks_other_student(parsed: RouterReply, question: str, settings: Settings) -> bool:
+    if has_relational_phrase(question, settings):
+        return True
+    unnamed_flag = parsed.other_student and not parsed.student_id
+    return unnamed_flag and not has_personal_marker(question_tokens(question), settings)
+
+
+def single_data_intent(intents: list[Intent]) -> bool:
+    return len(intents) == 1 and intents[0] in DATA_INTENTS
+
+
+class CourseScope(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    course_code: str | None
+    course_codes: list[str]
+    all_courses: bool
+
+
+def course_scope(
+    question: str,
+    intents: list[Intent],
+    course_code: str | None,
+    courses: list[Course],
+    settings: Settings,
+) -> CourseScope:
+    if not any(intent in DATA_INTENTS for intent in intents):
+        return CourseScope(course_code=course_code, course_codes=[], all_courses=False)
+    named = named_course_codes(question, courses, settings)
+    only_data = single_data_intent(intents)
+    if only_data and len(named) > 1:
+        return CourseScope(course_code=named[0], course_codes=named, all_courses=False)
+    if only_data and not named and course_code is None and asks_all_courses(question, settings):
+        return CourseScope(course_code=None, course_codes=[], all_courses=True)
+    if course_code is None and len(named) == 1:
+        course_code = named[0]
+    return CourseScope(course_code=course_code, course_codes=[], all_courses=False)
+
+
 def route_question(
     question: str, client: ChatClient, courses: list[Course], settings: Settings
 ) -> Route:
@@ -187,21 +264,34 @@ def route_question(
         return Route(
             intents=[], course_code=None, module_no=None, needs_data=False, reply=CANT_ANSWER
         )
-    intents = one_student_intents(list(dict.fromkeys(parsed.intents)), parsed.student_id)
+    courses = with_config_aliases(courses, settings)
     course_code = (
         match_course_code(parsed.course, courses, settings, fuzzy_codes=True)
         if parsed.course
         else None
     )
+    intents = one_student_intents(list(dict.fromkeys(parsed.intents)), parsed.student_id)
+    intents = catalog_intents(intents, parsed.topic, course_code)
+    hinted = target_hinted(parsed, intents, course_code, courses, settings)
+    intents = gated_intents(intents, question, courses, settings, hinted)
+    reply_type = pick_reply_type(question, settings)
+    intents = marks_only_intents(intents, reply_type, question, settings)
+    scope = course_scope(question, intents, course_code, courses, settings)
+    mention = parsed.student_id or None
     return Route(
         intents=intents,
-        course_code=course_code,
+        course_code=scope.course_code,
         module_no=parsed.module_no,
         needs_data=any(intent in DATA_INTENTS for intent in intents),
-        reply=ask_course_reply(parsed.course, course_code, courses),
+        reply=None if scope.all_courses else ask_course_reply(parsed.course, course_code, courses),
         topic=parsed.topic or None,
-        student_id=parsed.student_id or None,
+        student_id=mention,
         other_student=parsed.other_student,
         exam_name=parsed.exam or None,
         class_name=parsed.class_name or None,
+        course_codes=scope.course_codes,
+        all_courses=scope.all_courses,
+        relational=asks_other_student(parsed, question, settings),
+        word_mention=mention is not None and is_not_a_person(mention, courses, settings),
+        reply_type=reply_type,
     )

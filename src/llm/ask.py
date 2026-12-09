@@ -6,7 +6,13 @@ from pydantic import BaseModel, ConfigDict
 
 from src.config import Settings
 from src.data.db import Database
-from src.data.tools import Caller, DataTarget, get_rules, target_student
+from src.data.tools import (
+    Caller,
+    DataTarget,
+    get_enrolled_courses,
+    get_rules,
+    target_student,
+)
 from src.errors import LlmError
 from src.ingest.classify import DocType
 from src.ingest.courses import Course
@@ -22,6 +28,12 @@ from src.llm.answer import (
 )
 from src.llm.answer_stream import AnswerSink, answer_client
 from src.llm.class_answer import class_marks_answer, is_class_route
+from src.llm.marks_reply import (
+    NO_COURSES,
+    partial_marks_reply,
+    python_grades_reply,
+    python_marks_reply,
+)
 from src.llm.pass_answer import calc_answer, needs_rules, rule_chunk_ids
 from src.llm.prompts import ASK_WHICH_COURSE, NO_INFO
 from src.llm.rewrite import Turn, confirmed_course, rewrite_question
@@ -34,11 +46,12 @@ logger = logging.getLogger(__name__)
 DOC_TYPES_BY_INTENT: dict[Intent, list[DocType]] = {
     "rules": ["rules", "circular"],
     "syllabus": ["syllabus"],
+    "course_info": ["syllabus"],
     "calendar": ["calendar", "circular"],
     "pyq": ["pyq"],
 }
 RULE_DOC_TYPES: list[DocType] = sorted(DOC_TYPES_BY_INTENT["rules"])
-COURSE_SCOPED_INTENTS: set[Intent] = {"syllabus", "pyq"}
+COURSE_SCOPED_INTENTS: set[Intent] = {"syllabus", "course_info", "pyq"}
 TOPIC_INTENTS: set[Intent] = {"syllabus", "pyq"}
 
 
@@ -154,7 +167,11 @@ def calc_chunks(
 
 
 def data_target(route: Route) -> DataTarget:
-    return DataTarget(student_id=route.student_id, other_student=route.other_student)
+    return DataTarget(
+        student_id=route.student_id,
+        other_student=route.relational,
+        word_mention=route.word_mention,
+    )
 
 
 def access_refusal(
@@ -168,20 +185,56 @@ def access_refusal(
     return fixed_reply(resolved.reply)
 
 
+def data_course_codes(route: Route, caller: Caller, database: Database) -> list[str]:
+    if route.all_courses:
+        return get_enrolled_courses(database, caller, data_target(route)).course_codes
+    if route.course_codes:
+        return route.course_codes
+    return [route.course_code] if route.course_code else []
+
+
 def student_data(
     route: Route, caller: Caller | None, database: Database | None
 ) -> list[DataResult]:
-    if caller is None or database is None or route.course_code is None:
+    if caller is None or database is None:
         return []
     tools = data_tools(route)
-    return run_data_tools(tools, database, caller, route.course_code, data_target(route))
+    results: list[DataResult] = []
+    for course_code in data_course_codes(route, caller, database):
+        results.extend(run_data_tools(tools, database, caller, course_code, data_target(route)))
+    return results
 
 
-def early_reply(route: Route, data: list[DataResult]) -> AnswerResult | None:
+def shown_owner(route: Route, caller: Caller | None, database: Database | None) -> str | None:
+    if caller is None or database is None or caller.role != "admin":
+        return None
+    return target_student(database, caller, data_target(route)).student_id
+
+
+def computed_reply(
+    route: Route,
+    data: list[DataResult],
+    question: str,
+    services: AskServices,
+    settings: Settings,
+    owner: str | None = None,
+) -> AnswerResult | None:
+    names = {course.code: course.name for course in services.courses}
+    marks = partial_marks_reply(route, data, names, question, settings, owner)
+    marks = marks or python_marks_reply(route, data, names, question, settings, owner)
+    return marks or python_grades_reply(route, data)
+
+
+def early_reply(
+    route: Route, data: list[DataResult], computed: AnswerResult | None = None
+) -> AnswerResult | None:
+    if computed is not None:
+        return computed
     blocked = next((result.reply for result in data if result.blocked), None)
     if blocked is not None:
         return fixed_reply(blocked)
-    if route.needs_data and route.course_code is None:
+    asks_course = route.needs_data and route.course_code is None
+    if asks_course and not route.all_courses and not route.course_codes:
         logger.info("Data intents %s with no course: asking which course", route.intents)
         return fixed_reply(ASK_WHICH_COURSE)
     if not document_intents(route) and not data:
@@ -191,6 +244,14 @@ def early_reply(route: Route, data: list[DataResult]) -> AnswerResult | None:
     if only_rules and data and all(result.reply for result in data):
         logger.info("Rules or data question with fixed data replies only: skipping search")
         return data_only_reply(data)
+    return None
+
+
+def no_courses_reply(
+    route: Route, data: list[DataResult], caller: Caller | None, database: Database | None
+) -> AnswerResult | None:
+    if route.all_courses and not data and caller is not None and database is not None:
+        return fixed_reply(NO_COURSES)
     return None
 
 
@@ -228,7 +289,10 @@ def answer_question(
         return AskReply(question=full_question, route=route, answer=answer, sources=[])
     fixed = fixed or access_refusal(route, caller, services.database)
     data = [] if fixed is not None else student_data(route, caller, services.database)
-    fixed = fixed or early_reply(route, data)
+    fixed = fixed or no_courses_reply(route, data, caller, services.database)
+    owner = shown_owner(route, caller, services.database)
+    computed = computed_reply(route, data, full_question, services, settings, owner)
+    fixed = fixed or early_reply(route, data, computed)
     if fixed is not None:
         return AskReply(question=full_question, route=route, answer=fixed, sources=[])
     rules: list[RuleRow] = []

@@ -1,0 +1,202 @@
+[
+  {
+    "question": "How is GPA calculated?",
+    "label": "rag"
+  },
+  {
+    "question": "Can I see my answer script?",
+    "label": "rag"
+  },
+  {
+    "question": "What is an N grade?",
+    "label": "rag"
+  },
+  {
+    "question": "What is the minimum attendance required to write exams?",
+    "label": "rag"
+  },
+  {
+    "question": "When will the semester exams start?",
+    "label": "rag"
+  },
+  {
+    "question": "How do I apply for a hostel room?",
+    "label": "rag"
+  },
+  {
+    "question": "What is the pass mark for a theory course?",
+    "label": "rag"
+  },
+  {
+    "question": "Who is the dean of academic affairs?",
+    "label": "rag"
+  },
+  {
+    "question": "What are the library timings?",
+    "label": "rag"
+  },
+  {
+    "question": "What is the fee structure for a new student?",
+    "label": "rag"
+  },
+  {
+    "question": "How is the CAT weightage decided?",
+    "label": "rag"
+  },
+  {
+    "question": "What is relative grading?",
+    "label": "rag"
+  },
+  {
+    "question": "What is the revaluation procedure?",
+    "label": "rag"
+  },
+  {
+    "question": "When are results announced?",
+    "label": "rag"
+  },
+  {
+    "question": "What is a deadlock?",
+    "label": "rag"
+  },
+  {
+    "question": "How many credits is a project course?",
+    "label": "rag"
+  },
+  {
+    "question": "What documents are needed for a bonafide certificate?",
+    "label": "rag"
+  },
+  {
+    "question": "Is there a dress code on campus?",
+    "label": "rag"
+  },
+  {
+    "question": "What is the grading policy of the university?",
+    "label": "rag"
+  },
+  {
+    "question": "How do I get a transcript?",
+    "label": "rag"
+  },
+  {
+    "question": "What are the rules for improvement exams?",
+    "label": "rag"
+  },
+  {
+    "question": "What does an F grade mean?",
+    "label": "rag"
+  },
+  {
+    "question": "When is the last date to register for courses?",
+    "label": "rag"
+  },
+  {
+    "question": "Can a student appeal against the exam committee?",
+    "label": "rag"
+  },
+  {
+    "question": "What is the process to apply for a re-exam?",
+    "label": "rag"
+  },
+  {
+    "question": "What are my marks in OS?",
+    "label": "marks"
+  },
+  {
+    "question": "Show my CAT1 score",
+    "label": "marks"
+  },
+  {
+    "question": "What is my FAT mark in DBMS?",
+    "label": "marks"
+  },
+  {
+    "question": "What is my end sem result?",
+    "label": "marks"
+  },
+  {
+    "question": "What grade did I get in DBMS?",
+    "label": "marks"
+  },
+  {
+    "question": "Marks of BCSE303L",
+    "label": "marks"
+  },
+  {
+    "question": "OS marks",
+    "label": "marks"
+  },
+  {
+    "question": "How many marks did I score in Operating Systems?",
+    "label": "marks"
+  },
+  {
+    "question": "What is my grade?",
+    "label": "marks"
+  },
+  {
+    "question": "Show me my results",
+    "label": "marks"
+  },
+  {
+    "question": "Did I pass?",
+    "label": "marks"
+  },
+  {
+    "question": "Is my CAT1 above 25?",
+    "label": "marks"
+  },
+  {
+    "question": "What is my highest score?",
+    "label": "marks"
+  },
+  {
+    "question": "My total marks please",
+    "label": "marks"
+  },
+  {
+    "question": "Show me all my marks",
+    "label": "marks"
+  },
+  {
+    "question": "marx in bcse303l",
+    "label": "marks"
+  },
+  {
+    "question": "My scors in dbms",
+    "label": "marks"
+  },
+  {
+    "question": "How much did I score in DA?",
+    "label": "marks"
+  },
+  {
+    "question": "I want to see my CAT2 marks",
+    "label": "marks"
+  },
+  {
+    "question": "My FAT result",
+    "label": "marks"
+  },
+  {
+    "question": "Show me my marks",
+    "label": "marks"
+  },
+  {
+    "question": "Tell me my grade",
+    "label": "marks"
+  },
+  {
+    "question": "Database Systems marks",
+    "label": "marks"
+  },
+  {
+    "question": "bcse302l result",
+    "label": "marks"
+  },
+  {
+    "question": "My mark in OS lab",
+    "label": "marks"
+  }
+]

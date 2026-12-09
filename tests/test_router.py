@@ -36,8 +36,15 @@ def courses() -> list[Course]:
     return load_courses(FIXTURE_COURSES_PATH)
 
 
-def router_json(intents: list[str], course: str | None = None, module_no: int | None = None) -> str:
-    return json.dumps({"intents": intents, "course": course, "module_no": module_no})
+def router_json(
+    intents: list[str],
+    course: str | None = None,
+    module_no: int | None = None,
+    topic: str | None = None,
+) -> str:
+    return json.dumps(
+        {"intents": intents, "course": course, "module_no": module_no, "topic": topic}
+    )
 
 
 def run(
@@ -56,7 +63,16 @@ LABELLED_QUESTIONS: list[dict[str, Any]] = json.loads(
 def test_labelled_set_has_ten_questions_covering_every_intent() -> None:
     assert len(LABELLED_QUESTIONS) == 10
     covered = {intent for item in LABELLED_QUESTIONS for intent in item["intents"]}
-    assert covered == {"rules", "syllabus", "calendar", "pyq", "marks", "grades", "out_of_scope"}
+    assert covered == {
+        "rules",
+        "syllabus",
+        "course_info",
+        "calendar",
+        "pyq",
+        "marks",
+        "grades",
+        "out_of_scope",
+    }
 
 
 @pytest.mark.parametrize("item", LABELLED_QUESTIONS, ids=lambda item: item["question"])
@@ -129,7 +145,9 @@ def test_topic_is_passed_through_and_blank_topic_is_none(
 
 
 def test_duplicate_intents_are_collapsed(courses: list[Course], settings: Settings) -> None:
-    route, _ = run("rules?", [router_json(["rules", "rules", "marks"])], courses, settings)
+    route, _ = run(
+        "Will I pass my marks in OS?", [router_json(["rules", "rules", "marks"])], courses, settings
+    )
     assert route.intents == ["rules", "marks"]
 
 
@@ -165,3 +183,23 @@ def test_class_marks_without_student_id_is_kept(courses: list[Course], settings:
     reply = json.dumps({"intents": ["class_marks"], "course": "BCSE303L", "exam": "CAT1"})
     route, _ = run("Class average of CAT1 in BCSE303L", [reply], courses, settings)
     assert route.intents == ["class_marks"]
+
+
+def test_syllabus_with_a_course_and_no_topic_becomes_course_info(
+    courses: list[Course], settings: Settings
+) -> None:
+    route, _ = run("syllabus of OS", [router_json(["syllabus"], "OS")], courses, settings)
+    assert route.intents == ["course_info"]
+
+
+def test_syllabus_with_a_topic_stays_syllabus(courses: list[Course], settings: Settings) -> None:
+    scripted = router_json(["syllabus"], "OS", topic="deadlock")
+    route, _ = run("what is deadlock in OS", [scripted], courses, settings)
+    assert route.intents == ["syllabus"]
+
+
+def test_syllabus_without_course_or_topic_stays_syllabus(
+    courses: list[Course], settings: Settings
+) -> None:
+    route, _ = run("what is deadlock", [router_json(["syllabus"])], courses, settings)
+    assert route.intents == ["syllabus"]

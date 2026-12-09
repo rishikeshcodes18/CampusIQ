@@ -56,6 +56,8 @@ ANSWER_SYSTEM = (
     "use the newer one and cite it.\n"
     "Cite the chunk_id of every chunk you used in cited_chunk_ids.\n"
     "Cite only chunk_ids that appear in the supplied chunks.\n"
+    "Never write a chunk_id or the word chunk in answer. Say 'the college documents' for "
+    "the source.\n"
     "Reply with JSON only: "
     '{"answer": "<answer text>", "cited_chunk_ids": ["<chunk_id>", ...], '
     '"concept_question": <true or false>}'
@@ -69,7 +71,8 @@ DATA_SYSTEM = (
     "scored zero.\n"
     "status: graded gives the recorded grade of a finished course. State it as given; "
     "do not say whether it is a pass.\n"
-    "Computed results need no chunk_id. Cite chunk_ids only for chunk text you used."
+    "Computed results need no chunk_id. Cite chunk_ids only for chunk text you used.\n"
+    "Never write a chunk_id or the word chunk in answer."
 )
 
 CALC_RULES = (
@@ -82,7 +85,8 @@ CALC_RULES = (
     "Rule rows, when present, are authoritative: they were read from the college documents "
     "and carry the page and chunk_id of their source. When a row and a chunk give different "
     "values for the same rule, use the row. Name the source used (document page) in answer, "
-    "and cite the row's chunk_id. A rule with no row may come from the chunks.\n"
+    "and put the row's chunk_id only in cited_chunk_ids, never in answer. A rule with no "
+    "row may come from the chunks.\n"
     "Marks lines: 'not held yet' means the exam has not happened, it is not zero. "
     "'(scored zero)' means the student scored 0. 'cancelled' means the exam was cancelled.\n"
     "Computed results, when present, hold recorded grades from the student records. State "
@@ -204,7 +208,8 @@ CLASS_SYSTEM = (
 CITATION_RETRY = (
     "Your last reply was rejected: {reason}. "
     "Reply again with the full JSON only, fix every steps and total field the reason names, "
-    "and cite the chunk_id of each chunk you used. Cite only these chunk_ids: {allowed_ids}."
+    "and cite the chunk_id of each chunk you used in cited_chunk_ids only, never inside "
+    "answer. Cite only these chunk_ids: {allowed_ids}."
 )
 
 

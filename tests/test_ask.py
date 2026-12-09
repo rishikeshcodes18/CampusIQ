@@ -64,6 +64,9 @@ class HashingEmbedder:
             vectors.append([value / norm for value in vector])
         return vectors
 
+    def embed_query(self, query: str) -> list[float]:
+        return self.embed([query])[0]
+
 
 class OverlapReranker:
     def __init__(self, settings: Settings) -> None:
@@ -227,6 +230,12 @@ def test_concept_allowed_only_for_topic_routes() -> None:
     assert concept_allowed(make_route(["syllabus", "pyq"], None, None))
     assert not concept_allowed(make_route(["rules"], None, None))
     assert not concept_allowed(make_route(["syllabus", "calendar"], None, None))
+    assert not concept_allowed(make_route(["course_info"], "BCSE302L", None))
+
+
+def test_course_info_searches_the_course_syllabus_and_never_declines_as_a_concept() -> None:
+    scope = search_scope(make_route(["course_info"], "BCSE302L", None))
+    assert (scope.doc_type, scope.course_code) == (["syllabus"], "BCSE302L")
 
 
 def test_out_of_scope_and_data_questions_get_fixed_replies(

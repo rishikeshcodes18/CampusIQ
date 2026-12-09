@@ -1,10 +1,11 @@
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import numpy as np
 import pytest
 
 from src.config import Settings, load_settings
+from src.errors import LlmError
 from src.index import embed
 from src.index.embed import Embedder
 
@@ -16,34 +17,62 @@ def settings() -> Settings:
     return load_settings(PROJECT_ROOT / "config.yaml")
 
 
+def make_client(settings: Settings, pulled: list[str]) -> MagicMock:
+    client = MagicMock()
+    client.list.return_value = SimpleNamespace(
+        models=[SimpleNamespace(model=name) for name in pulled]
+    )
+    client.embed.side_effect = lambda model, input: SimpleNamespace(
+        embeddings=[[3.0, 4.0] for _ in input]
+    )
+    return client
+
+
 @pytest.fixture
-def fake_model(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    model = MagicMock()
-    model.encode.side_effect = lambda texts, **kwargs: np.ones((len(texts), 4))
-    model_class = MagicMock(return_value=model)
-    monkeypatch.setattr(embed, "SentenceTransformer", model_class)
-    return model_class
+def fake_client(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    client = make_client(settings, [settings.models.embedding])
+    monkeypatch.setattr(embed.ollama, "Client", MagicMock(return_value=client))
+    return client
 
 
-def test_loads_model_from_config_once(settings: Settings, fake_model: MagicMock) -> None:
+def test_uses_embedding_model_from_config(settings: Settings, fake_client: MagicMock) -> None:
     embedder = Embedder(settings)
     embedder.embed(["a"])
-    embedder.embed(["b"])
-    fake_model.assert_called_once()
-    assert fake_model.call_args.args == (settings.models.embedding,)
     assert embedder.model_name == settings.models.embedding
+    assert fake_client.embed.call_args.kwargs["model"] == settings.models.embedding
 
 
 def test_embeds_in_batches_with_normalized_vectors(
-    settings: Settings, fake_model: MagicMock
+    settings: Settings, fake_client: MagicMock
 ) -> None:
-    vectors = Embedder(settings).embed(["one", "two", "three"])
-    assert vectors == [[1.0] * 4] * 3
-    call_kwargs = fake_model.return_value.encode.call_args.kwargs
-    assert call_kwargs["batch_size"] == settings.embed.batch_size
-    assert call_kwargs["normalize_embeddings"] is True
+    texts = [str(number) for number in range(settings.embed.batch_size + 1)]
+    vectors = Embedder(settings).embed(texts)
+    assert len(vectors) == len(texts)
+    assert vectors[0] == [0.6, 0.8]
+    assert fake_client.embed.call_count == 2
+    assert len(fake_client.embed.call_args_list[0].kwargs["input"]) == settings.embed.batch_size
 
 
-def test_empty_input_skips_model(settings: Settings, fake_model: MagicMock) -> None:
+def test_query_gets_instruction_and_documents_do_not(
+    settings: Settings, fake_client: MagicMock
+) -> None:
+    embedder = Embedder(settings)
+    embedder.embed(["document text"])
+    assert fake_client.embed.call_args.kwargs["input"] == ["document text"]
+    embedder.embed_query("what is the pass mark")
+    sent = fake_client.embed.call_args.kwargs["input"][0]
+    assert sent == f"Instruct: {settings.embed.query_instruction}\nQuery:what is the pass mark"
+
+
+def test_empty_input_skips_ollama(settings: Settings, fake_client: MagicMock) -> None:
     assert Embedder(settings).embed([]) == []
-    fake_model.return_value.encode.assert_not_called()
+    fake_client.embed.assert_not_called()
+
+
+def test_model_not_pulled_raises_with_pull_command(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = make_client(settings, ["other:latest"])
+    monkeypatch.setattr(embed.ollama, "Client", MagicMock(return_value=client))
+    with pytest.raises(LlmError, match="ollama pull"):
+        Embedder(settings)
